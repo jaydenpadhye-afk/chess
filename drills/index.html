@@ -147,7 +147,7 @@ input.fen{width:100%;padding:10px;border-radius:8px;border:1px solid var(--line)
 <div class="top"><div class="in">
   <a href="../" title="Home" style="display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none"><div class="logo" id="logo"></div><div class="brand">Mistake drills</div></a>
   <div class="eng" id="eng"><i></i><span>Starting engine…</span></div>
-  <div class="tabs" id="tabs"><button data-t="drill">Drill</button><button data-t="games">Games</button><button data-t="analyze">Analyze</button><button data-t="stats">Stats</button></div>
+  <div class="tabs" id="tabs"><button data-t="drill">Home</button><button data-t="games">Games</button><button data-t="analyze">Analyze</button><button data-t="stats">Stats</button></div>
 </div></div>
 <main id="main" class="two">
   <section id="boardsec">
@@ -661,7 +661,7 @@ const panel = $('panel');
 function go(t) {
   tab = t; token++; Engine.cancelAll(); G.interactive = false; G.onMove = null;
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
-  stopClock(); showBoard(t === 'drill' || t === 'analyze' || t === 'play');
+  stopClock(); $('evalbar').style.display = ''; showBoard(t === 'drill' || t === 'analyze' || t === 'play');
   if (t === 'drill') { if (session && view === 'card') nextCard(true); else renderHome(); }
   else if (t === 'games') renderGames(); else if (t === 'stats') renderStats(); else if (t === 'play') renderPlay(); else renderAnalyze();
   scrollTo(0, 0);
@@ -675,29 +675,18 @@ const BCOL = ['#6b6964', 'var(--bad)', 'var(--hint)', 'var(--green)'], BNAME = [
 function barHtml() { const b = boxes(); return '<div class="bar">' + b.map((n, k) => n ? '<i style="width:' + (100 * n / POS.length) + '%;background:' + BCOL[k] + '"></i>' : '').join('') + '</div><div class="legend">' + b.map((n, k) => '<span><i style="background:' + BCOL[k] + '"></i>' + BNAME[k] + ' ' + n + '</span>').join('') + '</div>'; }
 function renderHome() {
   view = 'home'; session = null; G.interactive = false; showBoard(true);
-  const ready = dueList(), c = counts();
-  const sample = BYID[ready[0]] || POS[0];
-  setPos(sample.fen, { flip: sample.side === 'black', last: sample.last }); setBar(null);
-  $('turnline').textContent = '';
-  panel.innerHTML =
-    '<div><h2>' + (ready.length ? ready.length + ' position' + (ready.length === 1 ? '' : 's') + ' ready' : 'All caught up') + '</h2>' +
-    '<div class="mut">' + (ready.length ? 'From your own games. You get 3 tries on your own, then up to 3 hints, then the answer.' : 'Nothing is due right now. You can still practise extra.') + '</div></div>' +
-    '<div class="stats3"><div class="stat"><b>' + (c.nw + c.due) + '</b><span>ready now</span></div><div class="stat"><b>' + c.mast + '/' + POS.length + '</b><span>mastered</span></div><div class="stat"><b>' + (c.acc === null ? '–' : c.acc + '%') + '</b><span>first-try right</span></div></div>' +
-    '<div><h3 style="margin-bottom:6px">How many</h3><div class="chips">' + [5, 10, 20, 0].map(n => '<button data-n="' + n + '" class="' + (size === n ? 'on' : '') + '">' + (n || 'All') + '</button>').join('') + '</div></div>' +
-    '<button class="btn go big" id="start">' + (ready.length ? 'Start drill' : 'Practise extra') + '</button>' +
-    '<div>' + barHtml() + '</div>' + '<div class="row"><button class="btn grow" id="browse">Browse all ' + POS.length + ' positions</button><button class="btn" id="sft">Safety check: ' + (safetyOn ? 'on' : 'off') + '</button></div>';
-  $('sft').onclick = () => { safetyOn = !safetyOn; try { localStorage.setItem('mistakeDrills.safety', safetyOn ? '1' : '0'); } catch (e) {} renderHome(); };
-  $('browse').onclick = renderList;
-  panel.querySelectorAll('.chips button').forEach(b => b.onclick = () => { size = +b.dataset.n; renderHome(); });
+  setPos(STARTFEN, { flip: false }); setBar(null); $('turnline').textContent = '';
+  panel.innerHTML = '<button class="btn go big" id="start">Start drilling</button><button class="btn big" id="coach">Play coach</button><button class="btn big" id="bot">Play bot</button>';
   $('start').onclick = () => {
-    let ids = ready.length ? [...shuffle(ready.filter(id => !isNew(id))), ...shuffle(ready.filter(isNew))] : shuffle(POS.map(p => p.id)).sort((a, b) => rec(a).d - rec(b).d);
-    if (size) ids = ids.slice(0, size);
-    startSession(spread(shuffle(ids)));
+    const ready = dueList(), rest = POS.map(p => p.id).filter(id => !ready.includes(id)).sort((a, b) => rec(a).d - rec(b).d);
+    startSession([...spread(shuffle(ready.filter(id => !isNew(id)))), ...spread(shuffle(ready.filter(isNew))), ...rest]);
   };
+  $('coach').onclick = () => startPlay(STARTFEN, 'w', 'home', null, true);
+  $('bot').onclick = () => startPlay(STARTFEN, 'w', 'home', null, false);
 }
 function startSession(ids) {
-  session = { queue: ids.slice(), i: 0, total: ids.length, firstRight: 0, missed: [], seen: {}, looks: {} };
-  showBoard(true); scrollTo(0, 0);
+  session = { queue: ids.slice(), i: 0, total: ids.length, firstRight: 0, missed: [], seen: {}, looks: {}, t0: Date.now(), stat: { first: 0, clean: 0, hint: 0, shown: 0 } };
+  tab = 'drill'; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === 'drill')); showBoard(true); scrollTo(0, 0);
   nextCard();
 }
 
@@ -712,9 +701,8 @@ function askSafety(my) {
   const p = C.p, S = C.safety;
   setPos(p.fen, { flip: p.side === 'black', last: p.last }); setBar(null); G.interactive = false; G.pick = new Set();
   $('turnline').textContent = 'Safety check first';
-  panel.innerHTML = headHtml() + '<div class="prompt">Safety check: tap every square your opponent could give check from next move.</div>' +
-    '<div class="mut">Imagine you pass. Where could an enemy piece land with check? Tap those squares, then tap Done. If there are none, tap “No checks”.</div>' +
-    '<div class="row"><button class="btn go grow" id="sdone">Done</button><button class="btn" id="snone">No checks</button></div><div class="row"><button class="btn ghost" id="sskip">Skip this step</button></div>';
+  panel.innerHTML = headHtml() + '<div class="prompt">Tap every square your opponent could check you from.</div>' +
+    '<div class="row"><button class="btn go grow" id="sdone">Done</button><button class="btn" id="snone">No checks</button></div><div class="row"><button class="btn ghost" id="sskip">Skip</button></div>';
   const finish = picked => {
     const want = new Set(S.sq), marks = {}; let wrong = 0, missed = 0;
     for (const x of picked) { if (want.has(x)) marks[x] = 'good'; else { marks[x] = 'bad'; wrong++; } }
@@ -724,7 +712,7 @@ function askSafety(my) {
     const list = S.moves.map(m => m.san).join(', ');
     panel.innerHTML = headHtml() + '<div class="verdict ' + (ok ? 'ok' : 'mid') + '"><span class="ic">' + (ok ? '✓' : '!') + '</span><span>' + (ok ? 'Spot on.' : missed ? 'You missed ' + missed + ' checking square' + (missed > 1 ? 's' : '') + '.' : 'No check from ' + wrong + ' of those.') + '</span></div>' +
       '<div>' + (S.sq.length ? 'Your opponent’s checks: <span class="mv">' + esc(list) + '</span>.' : 'Your opponent has no checks here.') + (ok ? '' : ' <span class="mut">Green: found. Yellow: missed. Red: not a check.</span>') + '</div>' +
-      '<div class="mut">Keep those in mind while you choose your move.</div><button class="btn go big" id="sgo">Now find the best move</button>';
+      '<button class="btn go big" id="sgo">Find the best move</button>';
     $('sgo').onclick = () => { C.safety = null; ask(token); };
   };
   $('sdone').onclick = () => finish(new Set(G.pick)); $('snone').onclick = () => finish(new Set());
@@ -779,12 +767,11 @@ function ask(my) {
   $('turnline').textContent = (p.side === 'white' ? 'White' : 'Black') + ' to move';
   const ctx = p.moves.replace(/\([^)]*\)?/g, '').trim();
   let body;
-  if (C.stage >= 4) body = '<div class="verdict info"><span class="ic">→</span><span>The move is <span class="mv">' + esc(p.best) + '</span></span></div><div class="mut">Play it on the board (green arrow) so your hand learns it.</div><div class="idea">' + esc(p.idea) + '</div>';
-  else body = '<div class="prompt">You are ' + esc(p.side) + '. Find the best move.</div>' + pips() + hintHtml() +
-    (C.stage === 0 && C.tries === 0 ? '<div class="mut">3 tries on your own first. Drag a piece, or tap it and then tap where it goes.</div>' : '');
+  if (C.stage >= 4) body = '<div class="verdict info"><span class="ic">→</span><span>The move is <span class="mv">' + esc(p.best) + '</span></span></div><div class="idea">' + esc(p.idea) + '</div>';
+  else body = '<div class="prompt">You are ' + esc(p.side) + '. Find the best move.</div>' + pips() + hintHtml();
   panel.innerHTML = headHtml() + body +
-    '<div class="row">' + (C.stage < 4 ? '<button class="btn" id="stuck">' + (C.stage === 0 ? 'I’m stuck, give me a hint' : C.stage < 3 ? 'Next hint' : 'Show me the answer') + '</button>' : '') +
-    '<span class="grow"></span><button class="btn ghost" id="skip">Skip</button><button class="btn ghost" id="quit">End</button></div>' +
+    '<div class="row">' + (C.stage < 4 ? '<button class="btn" id="stuck">' + (C.stage < 3 ? 'Hint' : 'Show answer') + '</button>' : '') +
+    '<span class="grow"></span><button class="btn ghost" id="skip">Skip</button><button class="btn" id="quit">End drill</button></div>' +
     (ctx ? '<details><summary>How the game got here</summary>' + esc(ctx) + '</details>' : '');
   if ($('stuck')) $('stuck').onclick = () => { C.tries = Math.max(C.tries, 3); C.stage = Math.min(C.stage + 1, 4); if (C.stage === 4) failGrade(); ask(token); };
   $('skip').onclick = () => { session.queue.push(session.queue[session.i]); session.i++; C = null; nextCard(); };
@@ -793,7 +780,7 @@ function ask(my) {
 }
 function failGrade() {
   const pid = C.p.id; if (C.graded) return; C.graded = true;
-  grade(pid, 'shown', C.repeat); session.seen[pid] = true;
+  grade(pid, 'shown', C.repeat); session.seen[pid] = true; session.stat.shown++;
   if (!session.missed.includes(pid)) session.missed.push(pid);
   if (session.looks[pid] < 2) session.queue.splice(Math.min(session.i + 4, session.queue.length), 0, pid);
 }
@@ -827,8 +814,7 @@ async function onDrillMove(uci, my) {
   panel.innerHTML = headHtml() +
     '<div class="verdict ' + (loss >= 150 || (res && res.mateMe) ? 'bad' : 'mid') + '"><span class="ic">✕</span><span><span class="mv">' + esc(san) + '</span> isn’t it</span></div>' +
     '<div>' + esc(why) + (replySan ? ' <span id="rp" class="mut">Watch the reply…</span>' : '') + '</div>' + pips() +
-    '<div class="mut">' + (C.stage >= 4 ? 'That was the last hint. Next you’ll see the answer.' : left > 0 ? left + ' more ' + (left === 1 ? 'try' : 'tries') + ' before the first hint.' : 'A hint is ready.') + '</div>' +
-    '<button class="btn go big" id="again">' + (C.stage >= 4 ? 'Show the answer' : C.stage > 0 ? 'Try again with a hint' : 'Try again') + '</button>';
+    '<button class="btn go big" id="again">' + (C.stage >= 4 ? 'Show answer' : 'Try again') + '</button>';
   $('again').onclick = () => { token++; Engine.cancelAll(); ask(token); };
   if (replySan) {
     await sleep(350); if (my !== token) return;
@@ -839,7 +825,7 @@ async function onDrillMove(uci, my) {
 async function solved(uci, alt, my) {
   const p = C.p, pid = p.id; G.interactive = false; C.busy = true;
   const how = C.stage >= 4 ? 'shown' : C.stage > 0 ? 'hint' : C.tries === 0 ? 'first' : 'clean';
-  if (!C.graded) { C.graded = true; grade(pid, how, C.repeat); if (how === 'first' && !C.repeat) session.firstRight++; if (how !== 'first' && !session.missed.includes(pid)) session.missed.push(pid); }
+  if (!C.graded) { C.graded = true; session.stat[how]++; grade(pid, how, C.repeat); if (how === 'first' && !C.repeat) session.firstRight++; if (how !== 'first' && !session.missed.includes(pid)) session.missed.push(pid); }
   session.seen[pid] = true;
   const f2 = after(p.fen, uci), to = SQI(uci.slice(2, 4)), arr0 = parseFen(p.fen);
   setPos(f2, { last: [uci.slice(0, 2), uci.slice(2, 4)], marks: { [to]: 'good' }, badge: { sq: to, cls: 'good' }, anim: G.fen === f2 ? null : animOf(arr0, uci) });
@@ -849,15 +835,14 @@ async function solved(uci, alt, my) {
   RU.setFen(p.fen); const usan = (RU.legalList().find(m => m.uci === uci) || {}).san || uci;
   panel.innerHTML = headHtml() +
     '<div class="verdict ok"><span class="ic">✓</span><span>' + esc(title) + ' <span class="mv">' + esc(usan) + '</span></span></div>' +
-    (alt ? '<div class="mut">Stockfish rates your move about as good as the saved best move, <span class="mv">' + esc(p.best) + '</span>, so it counts.</div>' : '') +
+    (alt ? '<div class="mut">Also good. Saved best: <span class="mv">' + esc(p.best) + '</span></div>' : '') +
     '<div class="idea">' + esc(p.idea) + '</div>' +
-    '<div class="row"><span class="tag t-' + esc(p.type) + '">' + esc(p.type) + '</span><span class="mut">In the game you played <span class="mv">' + esc(p.played) + '</span>. ' + esc(nextTxt) + '</span></div>' +
+    '<div class="row"><span class="tag t-' + esc(p.type) + '">' + esc(p.type) + '</span><span class="mut">In the game: <span class="mv">' + esc(p.played) + '</span></span></div>' +
     '<div id="linebox"></div>' +
     '<button class="btn go big" id="next">' + (session.i + 1 >= session.queue.length ? 'Finish' : 'Next position') + '</button>' +
-    '<div class="row"><button class="btn" id="toplay">▶ Play on from here</button><button class="btn" id="toan">Analyze</button></div>';
+    (how !== 'shown' ? '<div class="row"><button class="btn" id="toplay">▶ Play on</button></div>' : '');
   $('next').onclick = () => { session.i++; C = null; nextCard(); };
-  $('toplay').onclick = () => startPlay(p.fen, p.side === 'white' ? 'w' : 'b', 'drill', null);
-  $('toan').onclick = () => { AN = { start: p.fen, moves: [], flip: p.side === 'black' }; go('analyze'); };
+  if ($('toplay')) $('toplay').onclick = () => startPlay(f2, p.side === 'white' ? 'w' : 'b', 'drill', null, true);
   // follow-up line: saved one, or the engine's
   let line = !alt && p.line && p.line.length ? p.line.slice() : null, r = null;
   if (!line) { r = alt ? await evalAfter(p.fen, uci, 600) : await C.bestP; if (my !== token && view !== 'card') return; line = r ? r.pv.slice(0, 5) : []; }
@@ -865,7 +850,7 @@ async function solved(uci, alt, my) {
   if (!line.length || !$('linebox')) return;
   const fens = [f2], moves = [uci]; for (const u of line) { const f = after(fens[fens.length - 1], u); if (!f) break; fens.push(f); moves.push(u); }
   RU.setFen(f2); const sans = RU.sanLine(moves.slice(1));
-  $('linebox').innerHTML = '<div class="mut" style="margin-bottom:6px">What happens next. Step through it:</div><div class="line" id="line"><span class="on">' + esc(usan) + '</span>' + sans.map(s => '<span>' + esc(s) + '</span>').join('') + '</div><div class="row" style="margin-top:8px"><button class="btn" id="lb">◀</button><button class="btn" id="lf">Next move ▶</button></div>';
+  $('linebox').innerHTML = '<div class="line" id="line"><span class="on">' + esc(usan) + '</span>' + sans.map(s => '<span>' + esc(s) + '</span>').join('') + '</div><div class="row" style="margin-top:8px"><button class="btn" id="lb">◀</button><button class="btn" id="lf">Next move ▶</button></div>';
   let k = 0;
   const show = dir => { const u = moves[k]; setPos(fens[k], { last: [u.slice(0, 2), u.slice(2, 4)], anim: dir > 0 && k > 0 ? animOf(parseFen(fens[k - 1]), u) : null }); $('line').querySelectorAll('span').forEach((s, j) => s.classList.toggle('on', j === k)); $('lb').disabled = k === 0; $('lf').disabled = k === fens.length - 1; };
   $('lb').onclick = () => { if (k > 0) { k--; show(-1); } }; $('lf').onclick = () => { if (k < fens.length - 1) { k++; show(1); } };
@@ -873,12 +858,12 @@ async function solved(uci, alt, my) {
 }
 function renderDone(early) {
   view = 'done'; G.interactive = false; token++; Engine.cancelAll(); setBar(null); $('turnline').textContent = '';
-  const s = session, seen = Object.keys(s.seen).length;
-  panel.innerHTML = '<h2>' + (early ? 'Session ended' : 'Session done') + '</h2>' +
-    '<div class="verdict ' + (s.firstRight === seen && seen ? 'ok' : 'info') + '"><span class="ic">' + (s.firstRight === seen && seen ? '✓' : '★') + '</span><span>' + s.firstRight + ' of ' + seen + ' right on the first try</span></div>' +
-    (s.missed.length ? '<div><h3 style="margin-bottom:6px">Ones to remember</h3><ul class="miss">' + s.missed.map(id => '<li>#' + id + ' · <span class="mv">' + esc(BYID[id].best) + '</span> · ' + esc(BYID[id].idea) + '</li>').join('') + '</ul></div>' : '') +
-    '<div class="mut">Positions you needed help on come back within a day. First-try ones wait longer each time.</div>' +
-    (s.missed.length ? '<button class="btn go big" id="again">Drill those again</button>' : '') + '<button class="btn" id="home">Back to start</button>';
+  const s = session, st = s.stat, n = st.first + st.clean + st.hint + st.shown, mins = Math.max(1, Math.round((Date.now() - s.t0) / 60000));
+  panel.innerHTML = '<h2>Session summary</h2>' +
+    '<div class="stats3"><div class="stat"><b>' + n + '</b><span>drilled</span></div><div class="stat"><b>' + st.first + '</b><span>first try</span></div><div class="stat"><b>' + mins + ' min</b><span>time</span></div></div>' +
+    (n ? '<div class="card sum" style="grid-template-columns:1fr auto"><span>✓ First try</span><b>' + st.first + '</b><span>✓ Within 3 tries</span><b>' + st.clean + '</b><span>💡 With hints</span><b>' + st.hint + '</b><span>✕ Needed the answer</span><b>' + st.shown + '</b></div>' : '') +
+    (s.missed.length ? '<div><h3 style="margin-bottom:6px">To remember</h3><ul class="miss">' + s.missed.map(id => '<li><span class="mv">' + esc(BYID[id].best) + '</span> · ' + esc(BYID[id].idea) + '</li>').join('') + '</ul></div>' : '') +
+    (s.missed.length ? '<button class="btn go big" id="again">Drill those again</button>' : '') + '<button class="btn big" id="home">Home</button>';
   if ($('again')) $('again').onclick = () => startSession(shuffle(s.missed.slice()));
   $('home').onclick = renderHome;
 }
@@ -887,15 +872,16 @@ function renderDone(early) {
 function renderList() {
   view = 'list'; showBoard(false);
   const g = []; for (const p of POS) { let l = g[g.length - 1]; if (!l || l.key !== p.source) g.push(l = { key: p.source, ids: [] }); l.ids.push(p.id); }
-  panel.innerHTML = '<div class="row"><button class="btn ghost" id="lback">‹ Back</button></div><div><h2>All ' + POS.length + ' positions</h2><div class="mut">Tap a number to drill just that one. Yellow border: due now. Green border: mastered.</div></div>' +
+  panel.innerHTML = '<div class="row"><button class="btn ghost" id="lback">‹ Back</button></div><div><h2>All ' + POS.length + ' positions</h2></div>' +
     g.map(x => { const p0 = BYID[x.ids[0]]; return '<div class="card game"><b>vs ' + esc(gameOf(x.ids[0])) + ' <small>· you were ' + esc(p0.side) + ' · ' + esc(p0.date) + '</small></b><div class="plist">' +
       x.ids.map(id => { const r = rec(id), cls = !isNew(id) && r.b >= 4 ? 'm' : (!isNew(id) && isDue(id) ? 'du' : ''); return '<button class="' + cls + '" data-id="' + id + '">#' + id + '<small>' + esc(whenText(id)) + '</small></button>'; }).join('') + '</div></div>'; }).join('');
   panel.querySelectorAll('.plist button').forEach(b => b.onclick = () => startSession([+b.dataset.id]));
-  $('lback').onclick = renderHome;
+  $('lback').onclick = () => go('stats');
 }
 
 /* ---------- stats ---------- */
 function renderStats() {
+  view = 'stats'; showBoard(false);
   const c = counts(), by = {};
   for (const p of POS) { const t = by[p.theme] = by[p.theme] || { n: 0, s: 0, pos: 0, g: new Set() }; const r = rec(p.id); t.pos++; t.g.add(gameOf(p.id)); t.n += r.n || 0; t.s += r.s || 0; }
   const rows = Object.keys(THEMES).filter(k => by[k]).map(k => ({ k, ...by[k], pct: by[k].s ? Math.round(100 * by[k].n / by[k].s) : null })).sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101));
@@ -906,7 +892,10 @@ function renderStats() {
     rows.map(r => '<div class="trow"><span><b>' + esc(THEMES[r.k][0]) + '</b> <span class="mut">· ' + r.pos + ' positions · vs ' + esc([...r.g].slice(0, 3).join(', ')) + (r.g.size > 3 ? ' +' + (r.g.size - 3) : '') + '</span></span><b>' + (r.pct === null ? '–' : r.pct + '%') + '</b><div class="prog"><i style="width:' + (r.pct || 0) + '%;background:' + (r.pct === null ? 'transparent' : r.pct < 50 ? 'var(--bad)' : r.pct < 80 ? 'var(--hint)' : 'var(--green)') + '"></i></div></div>').join('') +
     '<div class="mut">Weakest themes are listed first. A dash means you haven’t drilled that theme yet.</div></div>' +
     (() => { let k = 0, kt = 0; for (const p of POS) { const r = rec(p.id); k += r.k || 0; kt += r.kt || 0; } return '<div class="card trow"><span><b>Safety checks</b> <span class="mut">· found every enemy check</span></span><b>' + (kt ? Math.round(100 * k / kt) + '%' : '–') + '</b><div class="prog"><i style="width:' + (kt ? 100 * k / kt : 0) + '%"></i></div></div>'; })() +
+    '<div class="row"><button class="btn" id="browse">All positions</button><button class="btn" id="sft">Safety check: ' + (safetyOn ? 'on' : 'off') + '</button></div>' +
     '<div class="row"><button class="btn warn" id="reset">Reset my progress</button></div>';
+  $('browse').onclick = renderList;
+  $('sft').onclick = () => { safetyOn = !safetyOn; try { localStorage.setItem('mistakeDrills.safety', safetyOn ? '1' : '0'); } catch (e) {} renderStats(); };
   $('reset').onclick = e => {
     const b = e.currentTarget;
     if (b.dataset.sure) { prog = {}; saveLocal(); if (db && uid && dbReady) POS.forEach(x => db.doc('data/users/' + uid + '/p' + x.id).delete().catch(() => {})); renderStats(); return; }
@@ -1156,14 +1145,14 @@ const BOTD = { brilliant: 15, great: 12, best: 8, excellent: 6, book: 0, good: 2
 const LEVELS = [['1100', 'Adaptive', null], ['1600', 'Stronger', { skill: 7, go: 'go movetime 150' }], ['max', 'Full engine', { skill: 20, go: 'go movetime 350' }]];
 let PL = null, clockInt = null, level = 0, useClock = true;
 function stopClock() { if (clockInt) { clearInterval(clockInt); clockInt = null; } }
-function startPlay(fen, side, origin, src) {
+function startPlay(fen, side, origin, src, coach = true, toMove) {
   let me = 180, opp = 180, oppAvg = 4;
   if (src && src.g.times) {                      // real clocks from the game
     const t = src.g.times; let w = src.g.tc, b = src.g.tc; for (let i = 0; i < src.at; i++) { if (i % 2) b -= t[i] || 0; else w -= t[i] || 0; }
     me = side === 'w' ? w : b; opp = side === 'w' ? b : w;
     const ot = t.filter((_, i) => (i % 2 ? 'b' : 'w') !== side && i >= 8); if (ot.length) oppAvg = ot.reduce((a, x) => a + x, 0) / ot.length;
-  } else { const mv = +(fen.split(' ')[5] || 1) || 1; me = opp = Math.max(40, 180 - mv * 5); }
-  PL = { mv0: src ? Math.floor(src.at / 2) + 1 : (+(fen.split(' ')[5] || 1) || 1), start: fen, side, origin, moves: [], cls: [], note: null, me0: me, opp0: opp, me, opp, oppAvg, over: null, pre: null };
+  } else if (fen === STARTFEN) me = opp = 180; else { const mv = +(fen.split(' ')[5] || 1) || 1; me = opp = Math.max(40, 180 - mv * 5); }
+  PL = { coach,  mv0: src ? Math.floor(src.at / 2) + 1 : (+(fen.split(' ')[5] || 1) || 1), start: fen, side, origin, moves: [], cls: [], note: null, me0: me, opp0: opp, me, opp, oppAvg, over: null, pre: null };
   tab = 'play'; document.querySelectorAll('#tabs button').forEach(b => b.classList.remove('on'));
   showBoard(true); scrollTo(0, 0); renderPlay();
 }
@@ -1178,38 +1167,41 @@ function renderPlay(animate) {
   const lc = n ? PL.cls[n - 1] : null, lastMine = n && ((PL.start.split(' ')[1] === PL.side) === (n % 2 === 1));
   let prevArr = null; if (animate && n) { let pf = PL.start; for (const u of PL.moves.slice(0, -1)) pf = after(pf, u); prevArr = parseFen(pf); }
   setPos(f, { flip: PL.side === 'b', last: lastU ? [lastU.slice(0, 2), lastU.slice(2, 4)] : [], anim: prevArr ? animOf(prevArr, lastU) : null,
-    badge: PL.badge && PL.badge.n === n ? PL.badge : null });
-  if (PL.bar) setBar(PL.bar.r, PL.bar.turn); else setBar(null);
+    badge: PL.coach && PL.badge && PL.badge.n === n ? PL.badge : null });
+  $('evalbar').style.display = PL.coach ? '' : 'none';
+  if (PL.coach && PL.bar) setBar(PL.bar.r, PL.bar.turn); else setBar(null);
   const noMoves = !Object.keys(G.legal).length;
   if (noMoves && !PL.over) { RU.setFen(f); PL.over = RU.inCheck() ? (turn === PL.side ? 'You were checkmated.' : 'Checkmate. You won!') : 'Stalemate. It’s a draw.'; if (level === 0 && RU.inCheck()) botAdj(turn === PL.side ? -40 : 40); }
   const myTurn = turn === PL.side && !PL.over;
   G.interactive = myTurn; $('turnline').textContent = PL.over ? '' : myTurn ? 'Your move' : 'Opponent is thinking…';
   RU.setFen(PL.start); const sans = RU.sanLine(PL.moves), st = PL.start.split(' ')[1], mv0 = PL.mv0;
   let ml = '';
-  if (sans.length) { ml = '<div class="line">' + sans.map((s, i) => { const white = (st === 'w') === (i % 2 === 0); return '<span>' + (white ? (mv0 + Math.floor((i + (st === 'b' ? 1 : 0)) / 2)) + '. ' : '') + esc(s) + ' ' + cbadge(PL.cls[i]) + '</span>'; }).join('') + '</div>'; }
-  panel.innerHTML = '<div class="row"><button class="btn ghost" id="pback">‹ Back</button><span class="grow"></span><span class="mut">You are ' + (PL.side === 'w' ? 'White' : 'Black') + '</span></div>' +
+  if (sans.length) { ml = '<div class="line">' + sans.map((s, i) => { const white = (st === 'w') === (i % 2 === 0); return '<span>' + (white ? (mv0 + Math.floor((i + (st === 'b' ? 1 : 0)) / 2)) + '. ' : '') + esc(s) + ' ' + (PL.coach ? cbadge(PL.cls[i]) : '') + '</span>'; }).join('') + '</div>'; }
+  panel.innerHTML = '<div class="row"><button class="btn ghost" id="pback">‹ Back</button><b>' + (PL.coach ? 'Play coach' : 'Play bot') + '</b><span class="grow"></span><span class="mut">You are ' + (PL.side === 'w' ? 'White' : 'Black') + '</span></div>' +
     (useClock ? clocksHtml(turn) : '') +
     (PL.over ? '<div class="verdict info"><span class="ic">★</span><span>' + esc(PL.over) + '</span></div>' : '') +
-    '<div class="card" id="pnote">' + (PL.note || 'Play your move. Each one gets rated. The Adaptive opponent gets stronger when you play well and eases off when you slip.') + '</div>' +
-    '<div class="row"><button class="btn" id="ptake"' + (n >= 1 && !PL.busy ? '' : ' disabled') + '>◀ Take back</button><button class="btn" id="prestart">↺ Restart</button><button class="btn" id="pan">Analyze</button></div>' + ml +
+    (PL.coach && PL.note ? '<div class="card" id="pnote">' + PL.note + '</div>' : '') +
+    '<div class="row"><button class="btn" id="ptake"' + (n >= 1 && !PL.busy ? '' : ' disabled') + '>◀ Take back</button><button class="btn" id="prestart">↺ Restart</button>' + (PL.origin === 'home' && !n ? '<button class="btn" id="pside">Play as ' + (PL.side === 'w' ? 'Black' : 'White') + '</button>' : '') + '</div>' + ml +
     '<div><h3 style="margin-bottom:6px">Opponent</h3><div class="chips">' + LEVELS.map((l, i) => '<button data-l="' + i + '" class="' + (level === i ? 'on' : '') + '">' + (i ? esc(l[1]) : 'Adaptive · ' + botElo) + '</button>').join('') + '</div></div>' +
     '<div class="row"><button class="btn ghost" id="pclock">Clock: ' + (useClock ? 'on' : 'off') + '</button></div>';
   $('pback').onclick = () => go(PL.origin === 'analyze' ? 'analyze' : PL.origin === 'games' ? 'games' : 'drill');
   if (PL.origin === 'games') $('pback').onclick = () => { stopClock(); tab = 'games'; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === 'games')); view = 'review'; token++; Engine.cancelAll(); openReview(RV.g); };
   $('ptake').onclick = () => { const mine = (turn === PL.side); PL.moves.splice(mine ? -2 : -1); PL.moves.length = Math.max(0, PL.moves.length); PL.cls.length = PL.moves.length; PL.over = null; PL.note = null; PL.badge = null; PL.bar = null; PL.busy = false; Engine.cancelAll(); renderPlay(); };
   $('prestart').onclick = () => { Engine.cancelAll(); PL.moves = []; PL.cls = []; PL.over = null; PL.note = null; PL.badge = null; PL.bar = null; PL.busy = false; PL.me = PL.me0; PL.opp = PL.opp0; renderPlay(); };
-  $('pan').onclick = () => { AN = { start: PL.start, moves: PL.moves.slice(), flip: PL.side === 'b' }; go('analyze'); };
+  if ($('pside')) $('pside').onclick = () => { Engine.cancelAll(); startPlay(PL.start, PL.side === 'w' ? 'b' : 'w', 'home', null, PL.coach); };
   $('pclock').onclick = () => { useClock = !useClock; renderPlay(); };
   panel.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { level = +b.dataset.l; panel.querySelectorAll('[data-l]').forEach(x => x.classList.toggle('on', x === b)); });
   if (PL.over) return;
   if (myTurn) {
-    PL.pre = Engine.analyse(f, 400, null, { multipv: 2 });
+    if (PL.coach) PL.pre = Engine.analyse(f, 400, null, { multipv: 2 });
     if (useClock) { let t0 = performance.now(); clockInt = setInterval(() => { const t = performance.now(); PL.me -= (t - t0) / 1000; t0 = t; const e = $('ck-m'); if (e) e.textContent = fmtClock(PL.me); if (PL.me <= 0) { PL.me = 0; PL.over = 'You ran out of time.'; G.interactive = false; renderPlay(); } }, 100); }
     G.onMove = uci => playerMove(uci, f, my);
   } else if (!PL.busy) oppMove(f, my);
 }
 async function playerMove(uci, f, my) {
-  stopClock(); PL.busy = true; const pre = PL.pre, san = G.legal[uci], idx = PL.moves.length;
+  stopClock();
+  if (!PL.coach) { PL.moves.push(uci); PL.busy = false; renderPlay(true); return; }
+  PL.busy = true; const pre = PL.pre, san = G.legal[uci], idx = PL.moves.length;
   PL.moves.push(uci); PL.note = '<span class="spin"></span> Rating <b class="mv">' + esc(san) + '</b>…'; PL.badge = null;
   renderPlayKeep(my, true);
   const f2 = after(f, uci);
@@ -1232,7 +1224,7 @@ async function oppMove(f, my) {
   const idx = PL.moves.length, f2 = after(f, u); PL.moves.push(u); PL.busy = false;
   if (useClock && PL.opp <= 0) { PL.opp = 0; PL.over = 'Your opponent ran out of time. You won!'; }
   renderPlay(true);
-  // rate the opponent's move quietly so its symbol shows in the list
+  if (!PL.coach) return;
   const tk = token, post = await Engine.analyse(f2, 250); if (tk !== token || !post || !PL.bar) return;
   PL.cls[idx] = rate(PL.bar.r, post, u, f2, false);
   const spans = panel.querySelectorAll('.line > span'); if (spans[idx] && PL.cls[idx]) spans[idx].insertAdjacentHTML('beforeend', cbadge(PL.cls[idx]));
