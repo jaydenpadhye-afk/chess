@@ -691,7 +691,7 @@ function startSession(ids) {
 }
 
 /* ---------- drill: safety check step ---------- */
-let safetyOn = true; try { safetyOn = localStorage.getItem('mistakeDrills.safety') !== '0'; } catch (e) {}
+let safetyOn = false; try { safetyOn = localStorage.getItem('mistakeDrills.safety') === '1'; } catch (e) {}
 function oppChecks(fen) {            // squares the opponent could give check from if it were their move
   const a = fen.split(' '); RU.setFen(fen); if (RU.inCheck()) return null;
   a[1] = a[1] === 'w' ? 'b' : 'w'; a[3] = '-';
@@ -755,6 +755,8 @@ function nextCard(resume) {
     session.looks[pid] = (session.looks[pid] || 0) + 1;
     C = { p, tries: 0, stage: 0, repeat: !!session.seen[pid], busy: false, graded: false };
     C.safety = safetyOn && !C.repeat && (p.theme === 'checks' || Math.random() < .25) ? oppChecks(p.fen) : null;
+    const cc = C, show = r => { if (!r) return; cc.ev = r; if (C === cc && view === 'card' && G.fen === p.fen) setBar(r, p.fen.split(' ')[1]); };
+    Engine.analyse(p.fen, 1000, show).then(show);
     C.bestP = evalAfter(p.fen, p.bestUci, 450); C.playedP = evalAfter(p.fen, p.playedUci, 450);
   }
   ask(my);
@@ -763,16 +765,15 @@ function ask(my) {
   const p = C.p;
   if (C.safety) return askSafety(my);
   setPos(p.fen, { flip: p.side === 'black', last: p.last, hint: hintSquares(), arrows: C.stage >= 4 ? [[p.bestUci, 'g']] : [] });
-  setBar(null); G.interactive = true; C.busy = false;
+  setBar(C.ev || null, p.fen.split(' ')[1]); G.interactive = true; C.busy = false;
   $('turnline').textContent = (p.side === 'white' ? 'White' : 'Black') + ' to move';
   const ctx = p.moves.replace(/\([^)]*\)?/g, '').trim();
   let body;
   if (C.stage >= 4) body = '<div class="verdict info"><span class="ic">→</span><span>The move is <span class="mv">' + esc(p.best) + '</span></span></div><div class="idea">' + esc(p.idea) + '</div>';
-  else body = '<div class="prompt">You are ' + esc(p.side) + '. Find the best move.</div>' + pips() + hintHtml();
+  else body = pips() + hintHtml();
   panel.innerHTML = headHtml() + body +
     '<div class="row">' + (C.stage < 4 ? '<button class="btn" id="stuck">' + (C.stage < 3 ? 'Hint' : 'Show answer') + '</button>' : '') +
-    '<span class="grow"></span><button class="btn ghost" id="skip">Skip</button><button class="btn" id="quit">End drill</button></div>' +
-    (ctx ? '<details><summary>How the game got here</summary>' + esc(ctx) + '</details>' : '');
+    '<span class="grow"></span><button class="btn ghost" id="skip">Skip</button><button class="btn" id="quit">End drill</button></div>';
   if ($('stuck')) $('stuck').onclick = () => { C.tries = Math.max(C.tries, 3); C.stage = Math.min(C.stage + 1, 4); if (C.stage === 4) failGrade(); ask(token); };
   $('skip').onclick = () => { session.queue.push(session.queue[session.i]); session.i++; C = null; nextCard(); };
   $('quit').onclick = () => renderDone(true);
@@ -791,7 +792,7 @@ async function onDrillMove(uci, my) {
   const f2 = after(p.fen, uci), arr0 = G.arr.slice();
   setPos(f2, { last: [uci.slice(0, 2), uci.slice(2, 4)], anim: animOf(arr0, uci) });
   if (uci === p.bestUci) return solved(uci, false, my);
-  panel.querySelector('.prompt') && (panel.querySelector('.prompt').innerHTML = '<span class="spin"></span> Checking ' + esc(san) + '…');
+  $('turnline').innerHTML = '<span class="spin"></span> Checking ' + esc(san) + '…';
   const [res, best] = await Promise.all([uci === p.playedUci ? C.playedP : evalAfter(p.fen, uci, 450), C.bestP]);
   if (my !== token) return;
   const loss = res && best ? best.me - res.me : 999;
