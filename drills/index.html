@@ -26,14 +26,27 @@ h3{font-size:13px;font-weight:700;margin:0;color:var(--mut);text-transform:upper
 main{max-width:1080px;margin:0 auto;padding:12px;display:grid;gap:14px;align-items:start}
 @media(min-width:880px){main.two{grid-template-columns:minmax(0,600px) minmax(300px,1fr)}}
 .bwrap{display:flex;gap:6px;width:100%;max-width:min(600px,calc(100vh - 170px));margin:0 auto}
-.evalbar{width:16px;border-radius:4px;overflow:hidden;background:#161512;position:relative;flex:0 0 auto;display:flex;flex-direction:column}
+.evalbar{--blk:50%;width:26px;border-radius:4px;overflow:hidden;background:#161512;position:relative;flex:0 0 auto;display:flex;flex-direction:column}
 .evalbar.flip{flex-direction:column-reverse}
-.evalbar i{display:block;background:#161512;transition:height .5s cubic-bezier(.3,.7,.3,1);height:50%}
+.evalbar i{display:block;background:#161512;transition:height .5s cubic-bezier(.3,.7,.3,1),width .5s cubic-bezier(.3,.7,.3,1);height:var(--blk)}
 .evalbar b{display:block;background:#f4f4f2;flex:1}
 .evalbar.off b{background:#55534f}.evalbar.off i{background:#55534f}
-.evalbar span{position:absolute;left:0;right:0;text-align:center;font-size:8.5px;font-weight:800;bottom:3px;color:#222}
+.evalbar span{position:absolute;left:0;right:0;text-align:center;font-size:11px;font-weight:800;bottom:4px;color:#222}
 .evalbar.flip span{bottom:auto;top:3px}
 .evalbar span.blk{color:#eee;bottom:auto;top:3px}.evalbar.flip span.blk{top:auto;bottom:3px}
+.under #sync{display:none}
+@media(max-width:700px){
+  .bwrap{flex-direction:column;gap:8px;max-width:none}
+  .evalbar{order:2;width:100%;height:30px;flex-direction:row-reverse;border-radius:6px}
+  .evalbar.flip{flex-direction:row}
+  .evalbar i{height:100%;width:var(--blk)}
+  .evalbar span,.evalbar.flip span.blk{top:0;bottom:0;left:10px;right:auto;line-height:30px;font-size:15px;text-align:left}
+  .evalbar span.blk,.evalbar.flip span{left:auto;right:10px;text-align:right}
+  .boardbox{flex:none;width:100%}
+  .under{max-width:none}
+  main{padding:8px}
+  .foot{margin-top:4px}
+}
 .boardbox{position:relative;flex:1;aspect-ratio:1;border-radius:5px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 6px 20px #0007}
 #board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:100%;height:100%}
 .sq{position:relative}
@@ -625,13 +638,13 @@ addEventListener('resize', () => draw());
 function shake() { bb.classList.remove('shake'); void bb.offsetWidth; bb.classList.add('shake'); }
 function setBar(r, turn) {          // r from side to move; bar shows White's share at the bottom
   const eb = $('evalbar'); eb.classList.toggle('flip', G.flip);
-  if (!r) { eb.classList.add('off'); eb.querySelector('i').style.height = '50%'; eb.querySelector('span').textContent = ''; return; }
+  if (!r) { eb.classList.add('off'); eb.style.setProperty('--blk', '50%'); eb.querySelector('span').textContent = ''; return; }
   eb.classList.remove('off');
   const wv = turn === 'w' ? 1 : -1;
   let cp = r.score * wv; if (r.mate === 0) cp = -wv * MATE;
   const share = Math.abs(cp) > 20000 ? (cp > 0 ? 97 : 3) : 50 + 47 * (2 / (1 + Math.exp(-cp / 260)) - 1);
-  eb.querySelector('i').style.height = (100 - share) + '%';
-  const sp = eb.querySelector('span'); let t = evalText(r, wv).replace(/^[+-]/, ''); if (/^\d\d/.test(t)) t = String(Math.round(+t));
+  eb.style.setProperty('--blk', (100 - share) + '%');
+  const sp = eb.querySelector('span'); let t = evalText(r, wv); if (innerWidth > 700) { t = t.replace(/^[+-]/, ''); if (/^\d\d/.test(t)) t = String(Math.round(+t)); }
   sp.textContent = t; sp.className = cp < 0 ? 'blk' : '';
 }
 
