@@ -451,7 +451,7 @@ function setRec(pid, r) { r.h = Date.now(); prog[pid] = r; saveLocal(); pushDoc(
 })();
 
 /* ---------- engines ---------- */
-const T = +new URLSearchParams(location.search).get('t') || 5000, LONG = 600000;
+const T = +new URLSearchParams(location.search).get('t') || 2000, LONG = 600000;
 const RU = makeEngine();               // rules: legal moves, notation
 const MATE = RU.MATE;
 const Engine = (() => {
@@ -482,11 +482,13 @@ const Engine = (() => {
     if (line === 'uciok') { mode = 'sf'; label(); ready && ready(); return; }
     if (!cur) return;
     if (line.startsWith('info ') && line.includes(' pv ')) {
-      const mp = / multipv (\d+)/.exec(line); if (mp && mp[1] !== '1') { if (mp[1] === '2' && cur.multipv) { const m2 = / score (cp|mate) (-?\d+)/.exec(line); if (m2) cur.second = { score: m2[1] === 'cp' ? +m2[2] : Math.sign(+m2[2] || 1) * (MATE - Math.abs(+m2[2]) * 2), d: +(/depth (\d+)/.exec(line) || [0, 0])[1] }; } return; }
+      const mp = / multipv (\d+)/.exec(line), k = mp ? +mp[1] : 1;
       const m = /depth (\d+).* score (cp|mate) (-?\d+)/.exec(line); if (!m) return;
-      const pv = line.split(' pv ')[1].trim().split(' ');
-      const n = +m[3];
-      cur.last = m[2] === 'cp' ? { score: n, mate: null, pv, depth: +m[1] } : { score: Math.sign(n || 1) * (MATE - Math.abs(n) * 2), mate: n, pv, depth: +m[1] };
+      const pv = line.split(' pv ')[1].trim().split(' '), n = +m[3];
+      const o = m[2] === 'cp' ? { score: n, mate: null, pv, depth: +m[1] } : { score: Math.sign(n || 1) * (MATE - Math.abs(n) * 2), mate: n, pv, depth: +m[1] };
+      if (cur.multipv) { (cur.multi = cur.multi || {})[k] = o; if (k === 2) cur.second = { score: o.score, d: o.depth }; }
+      if (k !== 1) return;
+      o.multi = cur.multi; cur.last = o;
       if (cur.onInfo && !cur.stale) cur.onInfo(cur.last);
     } else if (line.startsWith('bestmove')) {
       const bm = line.split(' ')[1];
@@ -648,6 +650,32 @@ function setBar(r, turn) {          // r from side to move; bar shows White's sh
   sp.textContent = t; sp.className = cp < 0 ? 'blk' : '';
 }
 
+/* ---------- plain-words explanations ---------- */
+function fromMulti(ev, uci) {          // was this move already analysed while the player was thinking?
+  if (!ev || !ev.multi) return null;
+  for (const k in ev.multi) { const L = ev.multi[k]; if (L.pv[0] === uci && (L.depth >= 10 || L.mate != null)) return L; }
+  return null;
+}
+const PNAME = { p: 'a pawn', n: 'a knight', b: 'a bishop', r: 'a rook', q: 'your queen' }, PVAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+function explain(fen, pv, loss, mateMe) {   // fen: after the player's move; pv: the engine's line from there
+  if (mateMe) return mateMe <= 1 ? 'allows checkmate next move' : 'allows checkmate in ' + mateMe + ' moves';
+  let f = fen, first = -1; const mine = [], theirs = [];
+  for (let i = 0; i < Math.min(pv.length, 8); i++) {
+    const u = pv[i], a = parseFen(f), fr = SQI(u.slice(0, 2)), to = SQI(u.slice(2, 4));
+    let cap = a[to]; if (!cap && (a[fr] || '').toLowerCase() === 'p' && (fr % 8) !== (to % 8)) cap = 'p';
+    if (cap) { if (i % 2 === 0) { mine.push(cap.toLowerCase()); if (first < 0) first = i; } else theirs.push(cap.toLowerCase()); }
+    f = after(f, u); if (!f) break;
+  }
+  const sum = l => l.reduce((x, c) => x + PVAL[c], 0), net = sum(mine) - sum(theirs);
+  if (net >= 1 && loss >= 80) {
+    const big = mine.slice().sort((x, y) => PVAL[y] - PVAL[x])[0];
+    const what = net >= 8 ? 'your queen' : net >= 4.5 ? (big === 'q' ? 'your queen for a rook' : 'a rook') : net >= 2.5 ? (PVAL[big] === 3 ? PNAME[big] : big === 'q' ? 'your queen for less' : 'a piece') : net >= 1.5 ? (big === 'r' ? 'a rook for a ' + (theirs.includes('b') ? 'bishop' : 'knight') : 'two pawns') : 'a pawn';
+    return 'loses ' + what + (first === 0 ? ' right away' : ' after a few moves');
+  }
+  return loss >= 300 ? 'leaves you in a losing position' : loss >= 150 ? 'gives your opponent a big advantage' : loss >= 60 ? 'gives your opponent the better game' : 'is fine, but there was a stronger move';
+}
+function lossClass(bestMe, me, mateMe) { const d = winp(bestMe) - winp(me); return mateMe || d > 21 ? 'blunder' : d > 11 ? 'mistake' : d > 6 ? 'inaccuracy' : 'good'; }
+
 /* ---------- scheduling ---------- */
 const now = () => Date.now();
 const isNew = pid => !prog[pid] || !prog[pid].s;
@@ -695,8 +723,8 @@ function renderHome() {
     const ready = dueList(), rest = POS.map(p => p.id).filter(id => !ready.includes(id)).sort((a, b) => rec(a).d - rec(b).d);
     startSession([...spread(shuffle(ready.filter(id => !isNew(id)))), ...spread(shuffle(ready.filter(isNew))), ...rest]);
   };
-  $('coach').onclick = () => startPlay(STARTFEN, 'w', 'home', null, true);
-  $('bot').onclick = () => startPlay(STARTFEN, 'w', 'home', null, false);
+  $('coach').onclick = () => startPlay(STARTFEN, 'w', 'home', null, 'coach');
+  $('bot').onclick = () => startPlay(STARTFEN, 'w', 'home', null, 'bot');
 }
 function startSession(ids) {
   session = { queue: ids.slice(), i: 0, total: ids.length, firstRight: 0, missed: [], seen: {}, looks: {}, t0: Date.now(), stat: { first: 0, clean: 0, hint: 0, shown: 0 } };
@@ -768,6 +796,7 @@ function nextCard(resume) {
   if (!resume || !C || C.p !== p) {
     session.looks[pid] = (session.looks[pid] || 0) + 1;
     C = { p, tries: 0, stage: 0, repeat: !!session.seen[pid], busy: false, graded: false };
+    C.playedP = Engine.analyse(after(p.fen, p.playedUci), 1200);
     C.safety = safetyOn && !C.repeat && (p.theme === 'checks' || Math.random() < .25) ? oppChecks(p.fen) : null;
   }
   ask(my);
@@ -777,7 +806,7 @@ function ask(my) {
   if (C.safety) return askSafety(my);
   setPos(p.fen, { flip: p.side === 'black', last: p.last, hint: hintSquares(), arrows: C.stage >= 4 ? [[p.bestUci, 'g']] : [] });
   setBar(C.ev || null, p.fen.split(' ')[1]); G.interactive = true; C.busy = false;
-  { const cc = C, show = r => { if (!r) return; cc.ev = r; if (C === cc && view === 'card' && G.fen === p.fen && !cc.busy) setBar(r, p.fen.split(' ')[1]); }; Engine.analyse(p.fen, LONG, show).then(show); }
+  { const cc = C, show = r => { if (!r) return; cc.ev = r; if (C === cc && view === 'card' && G.fen === p.fen && !cc.busy) setBar(r, p.fen.split(' ')[1]); }; Engine.analyse(p.fen, LONG, show, { multipv: 5 }).then(show); }
   $('turnline').textContent = (p.side === 'white' ? 'White' : 'Black') + ' to move';
   const ctx = p.moves.replace(/\([^)]*\)?/g, '').trim();
   let body;
@@ -804,39 +833,41 @@ async function onDrillMove(uci, my) {
   const f2 = after(p.fen, uci), arr0 = G.arr.slice();
   setPos(f2, { last: [uci.slice(0, 2), uci.slice(2, 4)], anim: animOf(arr0, uci) });
   if (uci === p.bestUci) return solved(uci, false, my);
-  $('turnline').innerHTML = '<span class="spin"></span> Checking ' + esc(san) + '…';
-  Engine.cancelAll(); const turn2 = f2.split(' ')[1];
-  const f2r = await Engine.analyse(f2, T, r => { if (my === token) setBar(r, turn2); });
-  const res = f2r ? { me: -f2r.score, reply: f2r.pv[0] || null, pv: f2r.pv, raw: f2r, fen: f2, mateMe: f2r.mate != null && f2r.mate > 0 ? f2r.mate : null } : null;
+  Engine.cancelAll(); const turn2 = f2.split(' ')[1], L = fromMulti(C.ev, uci);
+  let res;
+  if (L) res = { me: L.score, pv: L.pv.slice(1), mateMe: L.mate != null && L.mate < 0 ? -L.mate : null, raw: { score: -L.score, mate: L.mate != null ? -L.mate : null, pv: L.pv.slice(1) } };
+  else {
+    let r = uci === p.playedUci ? await Promise.race([C.playedP, sleep(1500)]) : null;
+    if (!r) { $('turnline').innerHTML = '<span class="spin"></span> ' + esc(san); r = await Engine.analyse(f2, T, x => { if (my === token) setBar(x, turn2); }); }
+    res = r ? { me: -r.score, pv: r.pv, mateMe: r.mate != null && r.mate > 0 ? r.mate : null, raw: r } : null;
+  }
   const best = C.ev ? { me: C.ev.score } : await evalAfter(p.fen, p.bestUci, T);
   if (my !== token) return;
   const loss = res && best ? best.me - res.me : 999;
   if (res && best && uci !== p.playedUci && loss <= 50 && !res.mateMe) return solved(uci, true, my);
   const free = res && best && uci !== p.playedUci && loss < 150 && !res.mateMe && !C.freeUsed; if (free) { C.freeUsed = true; C.tries--; }
-  // wrong: count it, then show what the opponent does
   C.tries++; if (C.tries >= 3) C.stage = Math.min(C.tries - 2, 4);
   if (C.stage >= 4) failGrade();
-  const to = SQI(uci.slice(2, 4));
-  setPos(f2, { last: [uci.slice(0, 2), uci.slice(2, 4)], marks: { [to]: 'bad' }, badge: { sq: to, cls: 'bad' } });
-  if (res) setBar(res.raw, f2.split(' ')[1]);
-  let why = '', replySan = '';
-  if (res && res.reply) { RU.setFen(f2); const l = RU.legalList().find(m => m.uci === res.reply); replySan = l ? l.san : ''; }
-  if (uci === p.playedUci) why = 'That’s the move you played in the game. ';
-  if (res && res.mateMe) why += 'It lets your opponent force checkmate in ' + res.mateMe + '.';
-  else if (loss >= 150) why += 'It costs about ' + (loss / 100).toFixed(1) + ' pawns.';
-  else if (loss >= 50) why += 'Playable, but about ' + (loss / 100).toFixed(1) + ' of a pawn worse than the best move.' + (free ? ' Close enough that this try doesn’t count.' : '');
-  else why += 'Not the move we’re looking for here.';
-  const left = 3 - C.tries;
+  const to = SQI(uci.slice(2, 4)), cl = res && best ? lossClass(best.me, res.me, res.mateMe) : 'mistake', bdg = { sq: to, txt: CLS[cl][0], col: CLS[cl][1] };
+  const base = { last: [uci.slice(0, 2), uci.slice(2, 4)], marks: { [to]: 'bad' }, badge: bdg };
+  setPos(f2, base); if (res) setBar(res.raw, turn2); $('turnline').textContent = '';
+  const line = res ? res.pv.slice(0, 6) : []; RU.setFen(f2); const sans = RU.sanLine(line);
+  const why = san + ' ' + (res ? explain(f2, res.pv, loss, res.mateMe) : 'is not the move') + '.';
   panel.innerHTML = headHtml() +
-    '<div class="verdict ' + (loss >= 150 || (res && res.mateMe) ? 'bad' : 'mid') + '"><span class="ic">✕</span><span><span class="mv">' + esc(san) + '</span> isn’t it</span></div>' +
-    '<div>' + esc(why) + (replySan ? ' <span id="rp" class="mut">Watch the reply…</span>' : '') + '</div>' + pips() +
-    '<button class="btn go big" id="again">' + (C.stage >= 4 ? 'Show answer' : 'Try again') + '</button>';
+    '<div class="verdict ' + (cl === 'blunder' ? 'bad' : 'mid') + '"><span class="ic">✕</span><span>' + esc(why) + '</span></div>' + pips() +
+    (sans.length ? '<div class="line" id="wline">' + sans.map(x => '<span>' + esc(x) + '</span>').join('') + '</div>' : '') +
+    '<div class="row">' + (sans.length ? '<button class="btn" id="showwhy">▶ Show</button>' : '') + '<button class="btn go grow" id="again">' + (C.stage >= 4 ? 'Show answer' : 'Try again') + '</button></div>';
   $('again').onclick = () => { token++; Engine.cancelAll(); ask(token); };
-  if (replySan) {
-    await sleep(350); if (my !== token) return;
-    const f3 = after(f2, res.reply), a1 = G.arr.slice();
-    if (f3) { setPos(f3, { last: [res.reply.slice(0, 2), res.reply.slice(2, 4)], anim: animOf(a1, res.reply), arrows: [[res.reply, 'r']] }); const rp = $('rp'); if (rp) { rp.className = ''; rp.innerHTML = 'Your opponent answers <span class="mv">' + esc(replySan) + '</span>.'; } }
-  }
+  if ($('showwhy')) $('showwhy').onclick = async () => {
+    const tk = ++token; $('showwhy').disabled = true; setPos(f2, base); let f = f2;
+    for (let i = 0; i < sans.length; i++) {
+      await sleep(i ? 1100 : 500); if (tk !== token) return;
+      const u = line[i], a = G.arr.slice(); f = after(f, u); if (!f) break;
+      setPos(f, { last: [u.slice(0, 2), u.slice(2, 4)], anim: animOf(a, u), arrows: [[u, i % 2 ? 'g' : 'r']] });
+      const w = $('wline'); if (w) w.querySelectorAll('span').forEach((x, j) => x.classList.toggle('on', j === i));
+    }
+    if ($('showwhy')) $('showwhy').disabled = false;
+  };
 }
 async function solved(uci, alt, my) {
   Engine.cancelAll();
@@ -845,7 +876,7 @@ async function solved(uci, alt, my) {
   if (!C.graded) { C.graded = true; session.stat[how]++; grade(pid, how, C.repeat); if (how === 'first' && !C.repeat) session.firstRight++; if (how !== 'first' && !session.missed.includes(pid)) session.missed.push(pid); }
   session.seen[pid] = true;
   const f2 = after(p.fen, uci), to = SQI(uci.slice(2, 4)), arr0 = parseFen(p.fen);
-  setPos(f2, { last: [uci.slice(0, 2), uci.slice(2, 4)], marks: { [to]: 'good' }, badge: { sq: to, cls: 'good' }, anim: G.fen === f2 ? null : animOf(arr0, uci) });
+  setPos(f2, { last: [uci.slice(0, 2), uci.slice(2, 4)], marks: { [to]: 'good' }, badge: { sq: to, txt: CLS[alt ? 'excellent' : 'best'][0], col: CLS.best[1] }, anim: G.fen === f2 ? null : animOf(arr0, uci) });
   $('turnline').textContent = '';
   const title = how === 'first' ? 'Correct, first try!' : how === 'clean' ? 'Got it on try ' + (C.tries + 1) + ', no hints.' : how === 'hint' ? 'Got it with ' + C.stage + ' hint' + (C.stage > 1 ? 's' : '') + '.' : 'That’s the move.';
   const nextTxt = how === 'shown' ? 'Comes back later this session.' : 'Next look: ' + whenText(pid) + '.';
@@ -859,7 +890,7 @@ async function solved(uci, alt, my) {
     '<button class="btn go big" id="next">' + (session.i + 1 >= session.queue.length ? 'Finish' : 'Next position') + '</button>' +
     (how !== 'shown' ? '<div class="row"><button class="btn" id="toplay">▶ Play on</button></div>' : '');
   $('next').onclick = () => { session.i++; C = null; nextCard(); };
-  if ($('toplay')) $('toplay').onclick = () => startPlay(f2, p.side === 'white' ? 'w' : 'b', 'drill', null, true);
+  if ($('toplay')) $('toplay').onclick = () => startPlay(f2, p.side === 'white' ? 'w' : 'b', 'drill', null, 'playon', p.clk);
   // follow-up line: saved one, or the engine's
   let line = !alt && p.line && p.line.length ? p.line.slice() : null, r = null;
   const tk = token, turn2 = f2.split(' ')[1];
@@ -944,7 +975,7 @@ function renderAnalyze() {
   function turnOfStart() { return AN.start.split(' ')[1]; }
   $('aback').onclick = () => { AN.moves.pop(); renderAnalyze(); };
   $('aflip').onclick = () => { AN.flip = !AN.flip; renderAnalyze(); };
-  if ($('aplay')) $('aplay').onclick = () => startPlay(f, turn, 'analyze', null);
+  if ($('aplay')) $('aplay').onclick = () => startPlay(f, turn, 'analyze', null, 'playon');
   $('astart').onclick = () => { AN = { start: STARTFEN, moves: [], flip: false }; renderAnalyze(); };
   $('fenload').onclick = () => {
     const v = $('fenin').value.trim(); let ok = false;
@@ -1067,11 +1098,13 @@ function autoDrills(g) {            // your mistakes in a reviewed game become d
   if (!g.me) return 0; let added = 0;
   for (let i = g.me === 'w' ? 0 : 1; i < g.ucis.length; i += 2) {
     const c = g.cls[i], pre = g.ev[i], post = g.ev[i + 1]; if (!['mistake', 'blunder', 'miss'].includes(c) || !pre || !pre.pv[0] || pre.pv[0] === g.ucis[i]) continue;
-    const id = 10000 + g.id * 200 + i; if (BYID[id]) continue;
+    const id = 10000 + g.id * 200 + i;
+    let clk = null; if (g.times) { let w = g.tc, b = g.tc; for (let j = 0; j <= i; j++) { if (j % 2) b -= g.times[j] || 0; else w -= g.times[j] || 0; } const ot = g.times.filter((_, j) => (j % 2 ? 'b' : 'w') !== g.me && j >= 8); clk = { me: Math.max(5, g.me === 'w' ? w : b), opp: Math.max(5, g.me === 'w' ? b : w), avg: ot.length ? ot.reduce((x, y) => x + y, 0) / ot.length : 4 }; }
+    if (BYID[id]) { if (clk && !BYID[id].clk) { BYID[id].clk = clk; added = added || 0; try { localStorage.setItem('mistakeDrills.custom', JSON.stringify(POS.filter(p => p.auto))); } catch (e) {} } continue; }
     const bestSan = sanAt(g.fens[i], pre.pv[0]), reply = post && post.pv[0], replySan = reply ? sanAt(g.fens[i + 1], reply) : '';
     const pieces = parseFen(g.fens[i]).filter(Boolean).length, rt = reply ? reply.slice(2, 4) : pre.pv[0].slice(2, 4);
     const theme = /[+#]/.test(replySan) ? 'checks' : replySan.includes('x') ? 'loose' : pieces <= 14 ? 'endgame' : bestSan.startsWith('O-O') ? 'castle' : 'active';
-    const p = { id, auto: true, fen: g.fens[i], side: g.me === 'w' ? 'white' : 'black', best: bestSan, bestUci: pre.pv[0], played: g.sans[i], playedUci: g.ucis[i], type: c, mv: Math.floor(i / 2) + 1,
+    const p = { id, auto: true, clk, fen: g.fens[i], side: g.me === 'w' ? 'white' : 'black', best: bestSan, bestUci: pre.pv[0], played: g.sans[i], playedUci: g.ucis[i], type: c, mv: Math.floor(i / 2) + 1,
       idea: g.sans[i] + (replySan ? ' lets your opponent play ' + replySan + '. ' : ' was not best. ') + 'The engine prefers ' + bestSan + '.',
       source: 'chess.com game vs ' + (g.opp || (g.title.match(/vs (\S+)/) || [, 'game-' + g.id])[1]), moves: g.sans.slice(0, i).map((x, j) => (j % 2 ? '' : (j / 2 + 1) + '. ') + x).join(' '), date: g.date, line: [], lineSan: [], last: i ? [g.ucis[i - 1].slice(0, 2), g.ucis[i - 1].slice(2, 4)] : [],
       theme, h2: theme === 'checks' ? 'Your opponent has a strong check or threat landing on ' + rt + '.' : theme === 'loose' ? 'Something can be taken on ' + rt + '. Count attackers and defenders.' : 'The key square is ' + pre.pv[0].slice(2, 4) + '.', h2sq: theme === 'checks' || theme === 'loose' ? rt : pre.pv[0].slice(2, 4) };
@@ -1137,7 +1170,7 @@ function drawReview(keepScroll) {
   if (done) {
     const cnt = { w: {}, b: {} }; g.cls.forEach((x, i) => { const s = i % 2 ? 'b' : 'w'; cnt[s][x] = (cnt[s][x] || 0) + 1; });
     sum = '<div class="card sum"><span class="mut">Move ratings</span><b>White</b><b>Black</b>' + Object.keys(CLS).filter(x => cnt.w[x] || cnt.b[x]).map(x => '<span>' + cbadge(x) + ' ' + CLS[x][2] + '</span><b>' + (cnt.w[x] || 0) + '</b><b>' + (cnt.b[x] || 0) + '</b>').join('') + '</div>';
-  } else sum = '<div><div class="mut" style="margin-bottom:4px"><span class="spin"></span> Engine is rating the moves (5 seconds each)… ' + Math.max(0, g.ev.length - 1) + ' of ' + n + '</div><div class="prog"><i style="width:' + (100 * g.ev.length / g.fens.length) + '%"></i></div></div>';
+  } else sum = '<div><div class="mut" style="margin-bottom:4px"><span class="spin"></span> Engine is rating the moves (2 seconds each)… ' + Math.max(0, g.ev.length - 1) + ' of ' + n + '</div><div class="prog"><i style="width:' + (100 * g.ev.length / g.fens.length) + '%"></i></div></div>';
   let ml = '<div class="mlist">';
   for (let i = 0; i < n; i += 2) { ml += '<span class="n">' + (i / 2 + 1) + '.</span>'; for (const j of [i, i + 1]) ml += j < n ? '<button data-k="' + (j + 1) + '" class="' + (k === j + 1 ? 'on' : '') + '">' + esc(g.sans[j]) + cbadge(g.cls[j]) + '</button>' : '<span></span>'; }
   ml += '</div>';
@@ -1152,7 +1185,7 @@ function drawReview(keepScroll) {
   const to = kk => { RV.anim = kk === RV.k + 1; RV.k = kk; drawReview(true); };
   $('gprev').onclick = () => to(k - 1); $('gnext').onclick = () => to(k + 1);
   panel.querySelectorAll('[data-k]').forEach(b => b.onclick = () => to(+b.dataset.k));
-  $('gplay').onclick = () => { let at = Math.max(0, k - 1); if (g.me) { while (at > 0 && (at % 2 ? 'b' : 'w') !== g.me) at--; if ((at % 2 ? 'b' : 'w') !== g.me) at = g.me === 'w' ? 0 : 1; } startPlay(g.fens[at], at % 2 ? 'b' : 'w', 'games', { g, at }); };
+  $('gplay').onclick = () => { let at = Math.max(0, k - 1); if (g.me) { while (at > 0 && (at % 2 ? 'b' : 'w') !== g.me) at--; if ((at % 2 ? 'b' : 'w') !== g.me) at = g.me === 'w' ? 0 : 1; } startPlay(g.fens[at], at % 2 ? 'b' : 'w', 'games', { g, at }, 'playon'); };
 }
 addEventListener('keydown', e => { if (view === 'review' && RV) { if (e.key === 'ArrowRight' && RV.k < RV.g.ucis.length) { RV.anim = true; RV.k++; drawReview(true); } if (e.key === 'ArrowLeft' && RV.k > 0) { RV.k--; drawReview(true); } } });
 
@@ -1164,91 +1197,89 @@ const BOTD = { brilliant: 15, great: 12, best: 8, excellent: 6, book: 0, good: 2
 const LEVELS = [['1100', 'Adaptive', null], ['1600', 'Stronger', { skill: 7, go: 'go movetime 150' }], ['max', 'Full engine', { skill: 20, go: 'go movetime 350' }]];
 let PL = null, clockInt = null, level = 0, useClock = true;
 function stopClock() { if (clockInt) { clearInterval(clockInt); clockInt = null; } }
-function startPlay(fen, side, origin, src, coach = true, toMove) {
+function startPlay(fen, side, origin, src, mode = 'coach', clk) {
+  if (mode === true) mode = 'coach'; if (mode === false) mode = 'bot';
   let me = 180, opp = 180, oppAvg = 4;
   if (src && src.g.times) {                      // real clocks from the game
     const t = src.g.times; let w = src.g.tc, b = src.g.tc; for (let i = 0; i < src.at; i++) { if (i % 2) b -= t[i] || 0; else w -= t[i] || 0; }
     me = side === 'w' ? w : b; opp = side === 'w' ? b : w;
     const ot = t.filter((_, i) => (i % 2 ? 'b' : 'w') !== side && i >= 8); if (ot.length) oppAvg = ot.reduce((a, x) => a + x, 0) / ot.length;
-  } else if (fen === STARTFEN) me = opp = 180; else { const mv = +(fen.split(' ')[5] || 1) || 1; me = opp = Math.max(40, 180 - mv * 5); }
-  PL = { coach,  mv0: src ? Math.floor(src.at / 2) + 1 : (+(fen.split(' ')[5] || 1) || 1), start: fen, side, origin, moves: [], cls: [], note: null, me0: me, opp0: opp, me, opp, oppAvg, over: null, pre: null };
+  } else if (clk) { me = clk.me; opp = clk.opp; oppAvg = clk.avg || 4; } else if (fen === STARTFEN) me = opp = 180; else { const mv = +(fen.split(' ')[5] || 1) || 1; me = opp = Math.max(40, 180 - mv * 5); }
+  PL = { mode,  mv0: src ? Math.floor(src.at / 2) + 1 : (+(fen.split(' ')[5] || 1) || 1), start: fen, side, origin, moves: [], cls: [], note: null, me0: me, opp0: opp, me, opp, oppAvg, over: null, pre: null };
   tab = 'play'; document.querySelectorAll('#tabs button').forEach(b => b.classList.remove('on'));
   showBoard(true); scrollTo(0, 0); renderPlay();
 }
 function plFen() { let f = PL.start; for (const u of PL.moves) f = after(f, u) || f; return f; }
 function clocksHtml(turn) {
   const mine = turn === PL.side && !PL.over;
-  return '<div class="clocks"><div class="clock' + (!mine && !PL.over && useClock ? ' run' : '') + '"><span>Opponent</span><b id="ck-o">' + fmtClock(PL.opp) + '</b></div><div class="clock' + (mine && useClock ? ' run' : '') + (PL.me < 20 ? ' low' : '') + '"><span>You</span><b id="ck-m">' + fmtClock(PL.me) + '</b></div></div>';
+  return '<div class="clocks"><div class="clock' + (!mine && !PL.over ? ' run' : '') + '"><span>Opponent</span><b id="ck-o">' + fmtClock(PL.opp) + '</b></div><div class="clock' + (mine ? ' run' : '') + (PL.me < 20 ? ' low' : '') + '"><span>You</span><b id="ck-m">' + fmtClock(PL.me) + '</b></div></div>';
 }
 function renderPlay(animate) {
   view = 'play'; const my = ++token; stopClock();
-  const f = plFen(), turn = f.split(' ')[1], n = PL.moves.length, lastU = PL.moves[n - 1];
-  const lc = n ? PL.cls[n - 1] : null, lastMine = n && ((PL.start.split(' ')[1] === PL.side) === (n % 2 === 1));
+  const f = plFen(), turn = f.split(' ')[1], n = PL.moves.length, lastU = PL.moves[n - 1], coach = PL.mode === 'coach', bar = PL.mode !== 'bot';
   let prevArr = null; if (animate && n) { let pf = PL.start; for (const u of PL.moves.slice(0, -1)) pf = after(pf, u); prevArr = parseFen(pf); }
+  const arr = parseFen(f), bg = PL.badge, mineAt = bg && arr[bg.sq] && ((arr[bg.sq] === arr[bg.sq].toUpperCase()) === (PL.side === 'w'));
   setPos(f, { flip: PL.side === 'b', last: lastU ? [lastU.slice(0, 2), lastU.slice(2, 4)] : [], anim: prevArr ? animOf(prevArr, lastU) : null,
-    badge: PL.coach && PL.badge && PL.badge.n === n ? PL.badge : null });
-  $('evalbar').style.display = PL.coach ? '' : 'none';
-  if (PL.coach && PL.bar) setBar(PL.bar.r, PL.bar.turn); else setBar(null);
-  const noMoves = !Object.keys(G.legal).length;
-  if (noMoves && !PL.over) { RU.setFen(f); PL.over = RU.inCheck() ? (turn === PL.side ? 'You were checkmated.' : 'Checkmate. You won!') : 'Stalemate. It’s a draw.'; if (level === 0 && RU.inCheck()) botAdj(turn === PL.side ? -40 : 40); }
+    badge: coach && bg && (bg.n === n || (bg.n === n - 1 && mineAt)) ? bg : null });
+  $('evalbar').style.display = bar ? '' : 'none';
+  if (bar && PL.bar) setBar(PL.bar.r, PL.bar.turn); else setBar(null);
+  if (!Object.keys(G.legal).length && !PL.over) { RU.setFen(f); PL.over = RU.inCheck() ? (turn === PL.side ? 'You were checkmated.' : 'Checkmate. You won!') : 'Stalemate. It’s a draw.'; if (RU.inCheck()) botAdj(turn === PL.side ? -40 : 40); }
   const myTurn = turn === PL.side && !PL.over;
-  G.interactive = myTurn; $('turnline').textContent = PL.over ? '' : myTurn ? 'Your move' : 'Opponent is thinking…';
-  RU.setFen(PL.start); const sans = RU.sanLine(PL.moves), st = PL.start.split(' ')[1], mv0 = PL.mv0;
-  let ml = '';
-  if (sans.length) { ml = '<div class="line">' + sans.map((s, i) => { const white = (st === 'w') === (i % 2 === 0); return '<span>' + (white ? (mv0 + Math.floor((i + (st === 'b' ? 1 : 0)) / 2)) + '. ' : '') + esc(s) + ' ' + (PL.coach ? cbadge(PL.cls[i]) : '') + '</span>'; }).join('') + '</div>'; }
-  panel.innerHTML = '<div class="row"><button class="btn ghost" id="pback">‹ Back</button><b>' + (PL.coach ? 'Play coach' : 'Play bot') + '</b><span class="grow"></span><span class="mut">You are ' + (PL.side === 'w' ? 'White' : 'Black') + '</span></div>' +
-    (useClock ? clocksHtml(turn) : '') +
+  G.interactive = myTurn; $('turnline').textContent = PL.over ? '' : myTurn ? 'Your move' : '';
+  const fromDrill = PL.origin === 'drill' && session;
+  panel.innerHTML = '<div class="row"><button class="btn" id="pback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>' + (coach ? 'Play coach' : PL.mode === 'bot' ? 'Play bot' : 'Play on') + '</b><span class="grow"></span>' +
+    (fromDrill ? '<button class="btn go" id="pnext">Next position</button>' : PL.origin === 'home' && !n ? '<button class="btn" id="pside">Play as ' + (PL.side === 'w' ? 'Black' : 'White') + '</button>' : '') + '</div>' +
+    clocksHtml(turn) +
     (PL.over ? '<div class="verdict info"><span class="ic">★</span><span>' + esc(PL.over) + '</span></div>' : '') +
-    (PL.coach && PL.note ? '<div class="card" id="pnote">' + PL.note + '</div>' : '') +
-    '<div class="row"><button class="btn" id="ptake"' + (n >= 1 && !PL.busy ? '' : ' disabled') + '>◀ Take back</button><button class="btn" id="prestart">↺ Restart</button>' + (PL.origin === 'home' && !n ? '<button class="btn" id="pside">Play as ' + (PL.side === 'w' ? 'Black' : 'White') + '</button>' : '') + '</div>' + ml +
-    '<div><h3 style="margin-bottom:6px">Opponent</h3><div class="chips">' + LEVELS.map((l, i) => '<button data-l="' + i + '" class="' + (level === i ? 'on' : '') + '">' + (i ? esc(l[1]) : 'Adaptive · ' + botElo) + '</button>').join('') + '</div></div>' +
-    '<div class="row"><button class="btn ghost" id="pclock">Clock: ' + (useClock ? 'on' : 'off') + '</button></div>';
-  $('pback').onclick = () => go(PL.origin === 'analyze' ? 'analyze' : PL.origin === 'games' ? 'games' : 'drill');
-  if (PL.origin === 'games') $('pback').onclick = () => { stopClock(); tab = 'games'; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === 'games')); view = 'review'; token++; Engine.cancelAll(); openReview(RV.g); };
-  $('ptake').onclick = () => { const mine = (turn === PL.side); PL.moves.splice(mine ? -2 : -1); PL.moves.length = Math.max(0, PL.moves.length); PL.cls.length = PL.moves.length; PL.over = null; PL.note = null; PL.badge = null; PL.bar = null; PL.busy = false; Engine.cancelAll(); renderPlay(); };
-  $('prestart').onclick = () => { Engine.cancelAll(); PL.moves = []; PL.cls = []; PL.over = null; PL.note = null; PL.badge = null; PL.bar = null; PL.busy = false; PL.me = PL.me0; PL.opp = PL.opp0; renderPlay(); };
-  if ($('pside')) $('pside').onclick = () => { Engine.cancelAll(); startPlay(PL.start, PL.side === 'w' ? 'b' : 'w', 'home', null, PL.coach); };
-  $('pclock').onclick = () => { useClock = !useClock; renderPlay(); };
-  panel.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { level = +b.dataset.l; panel.querySelectorAll('[data-l]').forEach(x => x.classList.toggle('on', x === b)); });
+    (coach && PL.note ? '<div class="card" id="pnote">' + PL.note + '</div>' : '');
+  const toDrill = () => { stopClock(); Engine.cancelAll(); $('evalbar').style.display = ''; tab = 'drill'; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === 'drill')); };
+  $('pback').onclick = () => {
+    if (fromDrill) { toDrill(); nextCard(true); }
+    else if (PL.origin === 'games' && RV) { stopClock(); $('evalbar').style.display = ''; tab = 'games'; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === 'games')); token++; Engine.cancelAll(); openReview(RV.g); }
+    else go(PL.origin === 'analyze' ? 'analyze' : 'drill');
+  };
+  if ($('pnext')) $('pnext').onclick = () => { toDrill(); session.i++; C = null; nextCard(); };
+  if ($('pside')) $('pside').onclick = () => { Engine.cancelAll(); startPlay(PL.start, PL.side === 'w' ? 'b' : 'w', 'home', null, PL.mode); };
   if (PL.over) return;
   if (myTurn) {
-    if (PL.coach) { PL.preLive = null; const live = r => { if (!r || my !== token) return; PL.preLive = r; PL.bar = { r, turn }; setBar(r, turn);
-        if (PL.oppPend && r.depth >= 12) { const o = PL.oppPend; PL.oppPend = null; PL.cls[o.idx] = rate(o.pre, r, o.u, f, false); const sp = panel.querySelectorAll('.line > span'); if (sp[o.idx] && PL.cls[o.idx]) sp[o.idx].insertAdjacentHTML('beforeend', cbadge(PL.cls[o.idx])); } };
-      Engine.analyse(f, LONG, live, { multipv: 2 }).then(live); }
-    if (useClock) { let t0 = performance.now(); clockInt = setInterval(() => { const t = performance.now(); PL.me -= (t - t0) / 1000; t0 = t; const e = $('ck-m'); if (e) e.textContent = fmtClock(PL.me); if (PL.me <= 0) { PL.me = 0; PL.over = 'You ran out of time.'; G.interactive = false; renderPlay(); } }, 100); }
+    PL.preLive = null;
+    if (bar) { const live = r => { if (!r || my !== token) return; PL.preLive = r; PL.bar = { r, turn }; setBar(r, turn); }; Engine.analyse(f, LONG, live, { multipv: 5 }).then(live); }
+    let t0 = performance.now(); clockInt = setInterval(() => { const t = performance.now(); PL.me -= (t - t0) / 1000; t0 = t; const e = $('ck-m'); if (e) e.textContent = fmtClock(PL.me); if (PL.me <= 0) { PL.me = 0; PL.over = 'You ran out of time.'; G.interactive = false; renderPlay(); } }, 100);
     G.onMove = uci => playerMove(uci, f, my);
   } else if (!PL.busy) oppMove(f, my);
 }
 async function playerMove(uci, f, my) {
-  stopClock();
-  if (!PL.coach) { PL.moves.push(uci); PL.busy = false; renderPlay(true); return; }
-  Engine.cancelAll(); PL.oppPend = null;
-  PL.busy = true; const san = G.legal[uci], idx = PL.moves.length; let p0 = PL.preLive;
-  PL.moves.push(uci); PL.note = '<span class="spin"></span> Rating <b class="mv">' + esc(san) + '</b>…'; PL.badge = null;
-  renderPlayKeep(my, true);
-  const f2 = after(f, uci);
-  const turn2 = f2.split(' ')[1];
-  if (!p0 || p0.depth < 8) p0 = await Engine.analyse(f, 1500, null, { multipv: 2 }) || p0;
-  const post = await Engine.analyse(f2, T, r => { if (token === PL.tok) setBar(r, turn2); });
-  if (token !== PL.tok) return;
-  const prevBad = idx > 0 && isBad(PL.cls[idx - 1]);
-  const c = rate(p0, post, uci, f2, prevBad, { fenBefore: f, prevTo: idx > 0 ? PL.moves[idx - 1].slice(2, 4) : null }) || 'good'; PL.cls[idx] = c; if (level === 0) botAdj(BOTD[c] || 0);
-  PL.badge = { n: idx + 1, sq: SQI(uci.slice(2, 4)), txt: CLS[c][0], col: CLS[c][1] };
-  PL.bar = { r: post, turn: f2.split(' ')[1] };
-  PL.note = '<b class="mv">' + esc(san) + '</b> ' + cbadge(c) + ' ' + CLS[c][2] + (['best', 'book', 'great', 'brilliant'].includes(c) || !p0 || !p0.pv[0] || p0.pv[0] === uci ? '.' : '. Best was <b class="mv">' + esc(sanAt(f, p0.pv[0])) + '</b>.') + ' <span class="mut">Eval ' + evalText(post, f2.split(' ')[1] === 'w' ? 1 : -1) + '</span>';
-  PL.busy = false; renderPlay();
+  stopClock(); Engine.cancelAll();
+  const san = G.legal[uci], idx = PL.moves.length, f2 = after(f, uci), turn2 = f2.split(' ')[1]; let p0 = PL.preLive;
+  PL.moves.push(uci); PL.badge = null;
+  if (PL.mode === 'bot') { PL.busy = false; renderPlay(true); return; }
+  const L = fromMulti(p0, uci); let post;
+  if (L) post = { score: -L.score, mate: L.mate != null ? -L.mate : null, pv: L.pv.slice(1), depth: L.depth };
+  else if (PL.mode === 'playon') { PL.busy = false; renderPlay(true); return; }      // bar-only: don't make the player wait
+  else {
+    PL.busy = true; PL.note = '<span class="spin"></span> ' + esc(san); renderPlay(true); const tk = token;
+    if (!p0 || p0.depth < 8) p0 = await Engine.analyse(f, 800, null, { multipv: 2 }) || p0;
+    post = await Engine.analyse(f2, T, r => { if (tk === token) setBar(r, turn2); });
+    if (tk !== token) return;
+  }
+  const c = rate(p0, post, uci, f2, false, { fenBefore: f, prevTo: idx > 0 ? PL.moves[idx - 1].slice(2, 4) : null }) || 'good';
+  botAdj(BOTD[c] || 0); PL.bar = { r: post, turn: turn2 };
+  if (PL.mode === 'coach') {
+    PL.badge = { n: idx + 1, sq: SQI(uci.slice(2, 4)), txt: CLS[c][0], col: CLS[c][1] };
+    const bad = ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(c), loss = p0 && post ? p0.score + post.score : 0;
+    PL.note = '<b class="mv">' + esc(san) + '</b> ' + cbadge(c) + ' ' + (bad ? esc(explain(f2, post.pv, loss, post.mate > 0 ? post.mate : null)) + '.' + (p0 && p0.pv[0] && p0.pv[0] !== uci ? ' Best was <b class="mv">' + esc(sanAt(f, p0.pv[0])) + '</b>.' : '') : CLS[c][2] + '.');
+  }
+  PL.busy = false; renderPlay(!L || true);
 }
-function renderPlayKeep(my, animate) { renderPlay(animate); PL.tok = token; }
 async function oppMove(f, my) {
-  PL.busy = true; const lv = LEVELS[level][2] || botOpt(), t0 = performance.now();
-  const r = await Engine.analyse(f, 300, null, lv); if (my !== token) { PL.busy = false; return; }
+  PL.busy = true; const t0 = performance.now();
+  const r = await Engine.analyse(f, 300, null, botOpt()); if (my !== token) { PL.busy = false; return; }
   let u = r && (r.best || r.pv[0]); if (!u || !G.legal[u]) u = Object.keys(G.legal)[0];
-  const wait = 380 - (performance.now() - t0); if (wait > 0) await sleep(wait); if (my !== token) { PL.busy = false; return; }
-  const spent = Math.max(.4, PL.oppAvg * (.4 + Math.random() * 1.2)); if (useClock) PL.opp -= spent;
-  const idx = PL.moves.length, f2 = after(f, u); PL.moves.push(u); PL.busy = false; if (PL.coach && PL.bar) PL.oppPend = { idx, u, pre: PL.bar.r };
-  if (useClock && PL.opp <= 0) { PL.opp = 0; PL.over = 'Your opponent ran out of time. You won!'; }
+  const wait = 350 - (performance.now() - t0); if (wait > 0) await sleep(wait); if (my !== token) { PL.busy = false; return; }
+  PL.opp -= Math.max(.4, PL.oppAvg * (.4 + Math.random() * 1.2));
+  PL.moves.push(u); PL.busy = false;
+  if (PL.opp <= 0) { PL.opp = 0; PL.over = 'Your opponent ran out of time. You won!'; }
   renderPlay(true);
-  if (!PL.coach) return;
 }
 
 go('drill');
