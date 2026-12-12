@@ -583,7 +583,7 @@ function draw(anim) {
     if (from[i] !== undefined) { const [fx, fy] = vxy(from[i]); ph += '<div class="pc' + fd + '" data-tx="' + x * 100 + '%,' + y * 100 + '%" style="transform:translate(' + fx * 100 + '%,' + fy * 100 + '%);z-index:4">' + pieceSVG(pc) + '</div>'; }
     else ph += '<div class="pc' + fd + '" style="transform:translate(' + x * 100 + '%,' + y * 100 + '%)">' + pieceSVG(pc) + '</div>';
   }
-  if (G.badge) { const [x, y] = vxy(G.badge.sq), bg = G.badge.col || (G.badge.cls === 'good' ? 'var(--green)' : 'var(--bad)'); ph += '<div class="badge" style="background:' + bg + ';left:' + x * 12.5 + '%;top:' + y * 12.5 + '%">' + (G.badge.txt || (G.badge.cls === 'good' ? '✓' : '✕')) + '</div>'; }
+  for (const B of [].concat(G.badge || [])) { const [x, y] = vxy(B.sq), bg = B.col || (B.cls === 'good' ? 'var(--green)' : 'var(--bad)'); ph += '<div class="badge" style="background:' + bg + ';left:' + x * 12.5 + '%;top:' + y * 12.5 + '%">' + (B.txt || (B.cls === 'good' ? '✓' : '✕')) + '</div>'; }
   pcs.innerHTML = ph;
   const mv = pcs.querySelectorAll('[data-tx]');
   if (mv.length) { void pcs.offsetWidth; mv.forEach(e => { e.style.transition = 'transform 140ms cubic-bezier(.3,.7,.3,1)'; e.style.transform = 'translate(' + e.dataset.tx + ')'; }); }
@@ -1220,7 +1220,7 @@ function renderPlay(animate) {
   let prevArr = null; if (animate && n) { let pf = PL.start; for (const u of PL.moves.slice(0, -1)) pf = after(pf, u); prevArr = parseFen(pf); }
   const arr = parseFen(f), bg = PL.badge, mineAt = bg && arr[bg.sq] && ((arr[bg.sq] === arr[bg.sq].toUpperCase()) === (PL.side === 'w'));
   setPos(f, { flip: PL.side === 'b', last: lastU ? [lastU.slice(0, 2), lastU.slice(2, 4)] : [], anim: prevArr ? animOf(prevArr, lastU) : null,
-    badge: coach && bg && (bg.n === n || (bg.n === n - 1 && mineAt)) ? bg : null });
+    badge: coach ? [bg && (bg.n === n || (bg.n === n - 1 && mineAt)) ? bg : null, PL.obadge && PL.obadge.n === n ? PL.obadge : null].filter(Boolean) : null });
   $('evalbar').style.display = bar ? '' : 'none';
   if (bar && PL.bar) setBar(PL.bar.r, PL.bar.turn); else setBar(null);
   if (!Object.keys(G.legal).length && !PL.over) { RU.setFen(f); PL.over = RU.inCheck() ? (turn === PL.side ? 'You were checkmated.' : 'Checkmate. You won!') : 'Stalemate. It’s a draw.'; if (RU.inCheck()) botAdj(turn === PL.side ? -40 : 40); }
@@ -1231,7 +1231,7 @@ function renderPlay(animate) {
     (fromDrill ? '<button class="btn go" id="pnext">Next position</button>' : PL.origin === 'home' && !n ? '<button class="btn" id="pside">Play as ' + (PL.side === 'w' ? 'Black' : 'White') + '</button>' : '') + '</div>' +
     clocksHtml(turn) +
     (PL.over ? '<div class="verdict info"><span class="ic">★</span><span>' + esc(PL.over) + '</span></div>' : '') +
-    (coach && PL.note ? '<div class="card" id="pnote">' + PL.note + '</div>' : '');
+    (coach && (PL.note || PL.onote) ? '<div class="card" id="pnote">' + (PL.note || '') + (PL.onote && PL.obadge && PL.obadge.n === n ? '<div id="onote" style="margin-top:6px">' + PL.onote + '</div>' : '<div id="onote" style="margin-top:6px"></div>') + '</div>' : coach ? '<div class="card" id="pnote" style="display:none"><div id="onote"></div></div>' : '');
   const toDrill = () => { stopClock(); Engine.cancelAll(); $('evalbar').style.display = ''; tab = 'drill'; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === 'drill')); };
   $('pback').onclick = () => {
     if (fromDrill) { toDrill(); nextCard(true); }
@@ -1243,7 +1243,12 @@ function renderPlay(animate) {
   if (PL.over) return;
   if (myTurn) {
     PL.preLive = null;
-    if (bar) { const live = r => { if (!r || my !== token) return; PL.preLive = r; PL.bar = { r, turn }; setBar(r, turn); }; Engine.analyse(f, LONG, live, { multipv: 5 }).then(live); }
+    if (bar) { const live = r => { if (!r || my !== token) return; PL.preLive = r; PL.bar = { r, turn }; setBar(r, turn);
+      const o = PL.oppPend; if (coach && o && o.n === n && (r.depth >= 12 || r.mate != null)) { PL.oppPend = null;
+        const c = o.pre ? rate(o.pre, r, o.u, f, false, { fenBefore: o.fen, prevTo: o.prevTo }) : inBook(f) ? 'book' : null; if (!c) return;
+        PL.obadge = { n, sq: SQI(o.u.slice(2, 4)), txt: CLS[c][0], col: CLS[c][1] }; PL.onote = 'Coach played <b class="mv">' + esc(o.san) + '</b> ' + cbadge(c) + ' ' + CLS[c][2] + '.';
+        G.badge = [].concat(G.badge || []).filter(x => x !== PL.obadge).concat(PL.obadge); if (dragFrom === null) draw();
+        const pn = $('pnote'), on = $('onote'); if (pn && on) { pn.style.display = ''; on.innerHTML = PL.onote; } } }; Engine.analyse(f, LONG, live, { multipv: 5 }).then(live); }
     let t0 = performance.now(); clockInt = setInterval(() => { const t = performance.now(); PL.me -= (t - t0) / 1000; t0 = t; const e = $('ck-m'); if (e) e.textContent = fmtClock(PL.me); if (PL.me <= 0) { PL.me = 0; PL.over = 'You ran out of time.'; G.interactive = false; renderPlay(); } }, 100);
     G.onMove = uci => playerMove(uci, f, my);
   } else if (!PL.busy) oppMove(f, my);
@@ -1251,7 +1256,7 @@ function renderPlay(animate) {
 async function playerMove(uci, f, my) {
   stopClock(); Engine.cancelAll();
   const san = G.legal[uci], idx = PL.moves.length, f2 = after(f, uci), turn2 = f2.split(' ')[1]; let p0 = PL.preLive;
-  PL.moves.push(uci); PL.badge = null;
+  PL.moves.push(uci); PL.badge = null; PL.oppPend = null; PL.onote = null;
   if (PL.mode === 'bot') { PL.busy = false; renderPlay(true); return; }
   const L = fromMulti(p0, uci); let post;
   if (L) post = { score: -L.score, mate: L.mate != null ? -L.mate : null, pv: L.pv.slice(1), depth: L.depth };
@@ -1275,8 +1280,9 @@ async function oppMove(f, my) {
   PL.busy = true; const t0 = performance.now();
   const r = await Engine.analyse(f, 300, null, botOpt()); if (my !== token) { PL.busy = false; return; }
   let u = r && (r.best || r.pv[0]); if (!u || !G.legal[u]) u = Object.keys(G.legal)[0];
-  const wait = 350 - (performance.now() - t0); if (wait > 0) await sleep(wait); if (my !== token) { PL.busy = false; return; }
+  const wait = (PL.mode === 'coach' ? 1400 : 350) - (performance.now() - t0); if (wait > 0) await sleep(wait); if (my !== token) { PL.busy = false; return; }
   PL.opp -= Math.max(.4, PL.oppAvg * (.4 + Math.random() * 1.2));
+  if (PL.mode === 'coach') PL.oppPend = { n: PL.moves.length + 1, u, fen: f, san: sanAt(f, u), pre: PL.bar && PL.bar.turn === f.split(' ')[1] ? PL.bar.r : null, prevTo: PL.moves.length ? PL.moves[PL.moves.length - 1].slice(2, 4) : null };
   PL.moves.push(u); PL.busy = false;
   if (PL.opp <= 0) { PL.opp = 0; PL.over = 'Your opponent ran out of time. You won!'; }
   renderPlay(true);
