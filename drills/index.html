@@ -1248,6 +1248,21 @@ let botElo = 1100; try { botElo = +localStorage.getItem('mistakeDrills.bot') || 
 let botLevel = 1100; try { botLevel = +localStorage.getItem('mistakeDrills.botLevel') || 1100; } catch (e) {}
 function botOpt(e = botElo) { return e < 1000 ? { skill: 0, go: 'go depth 1' } : e < 1200 ? { skill: 0, go: 'go depth 2' } : e < 1320 ? { skill: 0, go: 'go depth 4' } : { skill: Math.min(20, Math.round((e - 1320) / 70) + 1), go: 'go movetime 120' }; }
 function botAdj(d) { botElo = Math.max(700, Math.min(2600, Math.round(botElo + d))); try { localStorage.setItem('mistakeDrills.bot', botElo); } catch (e) {} const b = document.querySelector('[data-l="0"]'); if (b) b.textContent = 'Adaptive · ' + botElo; }
+// Human-like weakening: look only a few moves deep (so deep tactics are missed), then usually pick a good move,
+// sometimes a slightly worse one, and almost never one that throws away a piece that is simply hanging.
+async function botPick(fen, elo) {
+  const depth = Math.max(2, Math.min(16, Math.round(2 + (elo - 600) / 1000 * 7))), temp = 14 * Math.exp(-(elo - 600) / 480);
+  const r = await Engine.analyse(fen, 400, null, { multipv: 6, go: elo >= 2000 ? 'go movetime ' + (elo >= 2400 ? 350 : 200) : 'go depth ' + depth });
+  if (!r) return null;
+  const lines = r.multi ? Object.values(r.multi).filter(x => x.pv && x.pv[0]) : [];
+  if (lines.length < 2) return r.best || r.pv[0] || null;
+  // how much worse than the best move: winning chances lost, plus material-sized losses even when the game is already decided
+  const bw = Math.max(...lines.map(x => winp(x.score))), bc = Math.max(...lines.map(x => x.score));
+  const w = lines.map(x => Math.exp(-((bw - winp(x.score)) + 4 * Math.min(bc - x.score, 900) / 100) / temp));
+  let t = Math.random() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < lines.length; i++) { t -= w[i]; if (t <= 0) return lines[i].pv[0]; }
+  return lines[0].pv[0];
+}
 const BOTD = { brilliant: 15, great: 12, best: 8, excellent: 6, book: 0, good: 2, inaccuracy: -6, miss: -10, mistake: -12, blunder: -20 };
 const LEVELS = [['1100', 'Adaptive', null], ['1600', 'Stronger', { skill: 7, go: 'go movetime 150' }], ['max', 'Full engine', { skill: 20, go: 'go movetime 350' }]];
 let PL = null, clockInt = null, level = 0, useClock = true;
@@ -1350,9 +1365,8 @@ async function playerMove(uci, f, my) {
 async function oppMove(f, my) {
   PL.busy = true; const t0 = performance.now();
   const elo = PL.mode === 'bot' ? botLevel : botElo;
-  const r = await Engine.analyse(f, 300, null, botOpt(elo)); if (my !== token) { PL.busy = false; return; }
-  let u = r && (r.best || r.pv[0]); if (!u || !G.legal[u]) u = Object.keys(G.legal)[0];
-  if (elo < 1000 && Math.random() < (1000 - elo) / 1500) { const all = Object.keys(G.legal); u = all[Math.floor(Math.random() * all.length)]; }   // the weakest levels sometimes play a random move
+  let u = await botPick(f, elo); if (my !== token) { PL.busy = false; return; }
+  if (!u || !G.legal[u]) u = Object.keys(G.legal)[0];
   const wait = (PL.mode === 'coach' ? 1400 : 350) - (performance.now() - t0); if (wait > 0) await sleep(wait); if (my !== token) { PL.busy = false; return; }
   PL.opp -= Math.max(.4, PL.oppAvg * (.4 + Math.random() * 1.2));
   if (PL.mode === 'coach') PL.oppPend = { n: PL.moves.length + 1, u, fen: f, san: sanAt(f, u), pre: PL.bar && PL.bar.turn === f.split(' ')[1] ? PL.bar.r : null, prevTo: PL.moves.length ? PL.moves[PL.moves.length - 1].slice(2, 4) : null };
