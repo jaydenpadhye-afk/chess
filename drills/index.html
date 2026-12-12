@@ -546,6 +546,7 @@ function setPos(fen, o = {}) {
   G.fen = fen; G.arr = parseFen(fen);
   RU.setFen(fen); G.legal = {}; for (const m of RU.legalList()) G.legal[m.uci] = m.san;
   G.turn = fen.split(' ')[1];
+  G.mateSq = !Object.keys(G.legal).length && RU.inCheck() ? G.arr.indexOf(G.turn === 'w' ? 'K' : 'k') : -1;
   if (o.flip !== undefined) G.flip = o.flip;
   G.last = (o.last || []).filter(x => x && x.length === 2).map(SQI);
   G.pick = null; G.sel = null; G.hint = o.hint || []; G.marks = o.marks || {}; G.badge = o.badge || null; G.arrows = o.arrows || [];
@@ -584,6 +585,7 @@ function draw(anim) {
     else ph += '<div class="pc' + fd + '" style="transform:translate(' + x * 100 + '%,' + y * 100 + '%)">' + pieceSVG(pc) + '</div>';
   }
   for (const B of [].concat(G.badge || [])) { const [x, y] = vxy(B.sq), bg = B.col || (B.cls === 'good' ? 'var(--green)' : 'var(--bad)'); ph += '<div class="badge" style="background:' + bg + ';left:' + x * 12.5 + '%;top:' + y * 12.5 + '%">' + (B.txt || (B.cls === 'good' ? '✓' : '✕')) + '</div>'; }
+  if (G.mateSq >= 0) { const [x, y] = vxy(G.mateSq); ph += '<div class="badge" style="background:#c93430;left:' + x * 12.5 + '%;top:' + y * 12.5 + '%">#</div>'; }
   pcs.innerHTML = ph;
   const mv = pcs.querySelectorAll('[data-tx]');
   if (mv.length) { void pcs.offsetWidth; mv.forEach(e => { e.style.transition = 'transform 140ms cubic-bezier(.3,.7,.3,1)'; e.style.transform = 'translate(' + e.dataset.tx + ')'; }); }
@@ -1242,7 +1244,8 @@ addEventListener('keydown', e => { if (view === 'review' && RV) { if (e.key === 
 
 /* ---------- play on ---------- */
 let botElo = 1100; try { botElo = +localStorage.getItem('mistakeDrills.bot') || 1100; } catch (e) {}
-function botOpt() { const e = botElo; return e < 1000 ? { skill: 0, go: 'go depth 1' } : e < 1200 ? { skill: 0, go: 'go depth 2' } : e < 1320 ? { skill: 0, go: 'go depth 4' } : { skill: Math.min(20, Math.round((e - 1320) / 70) + 1), go: 'go movetime 120' }; }
+let botLevel = 1100; try { botLevel = +localStorage.getItem('mistakeDrills.botLevel') || 1100; } catch (e) {}
+function botOpt(e = botElo) { return e < 1000 ? { skill: 0, go: 'go depth 1' } : e < 1200 ? { skill: 0, go: 'go depth 2' } : e < 1320 ? { skill: 0, go: 'go depth 4' } : { skill: Math.min(20, Math.round((e - 1320) / 70) + 1), go: 'go movetime 120' }; }
 function botAdj(d) { botElo = Math.max(700, Math.min(2600, Math.round(botElo + d))); try { localStorage.setItem('mistakeDrills.bot', botElo); } catch (e) {} const b = document.querySelector('[data-l="0"]'); if (b) b.textContent = 'Adaptive · ' + botElo; }
 const BOTD = { brilliant: 15, great: 12, best: 8, excellent: 6, book: 0, good: 2, inaccuracy: -6, miss: -10, mistake: -12, blunder: -20 };
 const LEVELS = [['1100', 'Adaptive', null], ['1600', 'Stronger', { skill: 7, go: 'go movetime 150' }], ['max', 'Full engine', { skill: 20, go: 'go movetime 350' }]];
@@ -1274,15 +1277,17 @@ function renderPlay(animate) {
     badge: coach ? [bg && (bg.n === n || (bg.n === n - 1 && mineAt)) ? bg : null, PL.obadge && PL.obadge.n === n ? PL.obadge : null].filter(Boolean) : null });
   $('evalbar').style.display = bar ? '' : 'none';
   if (bar && PL.bar) setBar(PL.bar.r, PL.bar.turn); else setBar(null);
-  if (!Object.keys(G.legal).length && !PL.over) { RU.setFen(f); PL.over = RU.inCheck() ? (turn === PL.side ? 'You were checkmated.' : 'Checkmate. You won!') : 'Stalemate. It’s a draw.'; if (RU.inCheck()) botAdj(turn === PL.side ? -40 : 40); }
+  if (!Object.keys(G.legal).length && !PL.over) { RU.setFen(f); PL.over = RU.inCheck() ? (turn === PL.side ? 'You were checkmated.' : 'Checkmate. You won!') : 'Stalemate. It’s a draw.'; if (RU.inCheck() && PL.mode !== 'bot') botAdj(turn === PL.side ? -40 : 40); }
   const myTurn = turn === PL.side && !PL.over;
   G.interactive = myTurn; $('turnline').textContent = PL.over ? '' : myTurn ? 'Your move' : '';
   const fromDrill = PL.origin === 'drill' && session;
-  panel.innerHTML = '<div class="row"><button class="btn" id="pback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>' + (coach ? 'Play coach' : PL.mode === 'bot' ? 'Play bot' : 'Play on') + '</b>' + (PL.mode !== 'playon' ? '<span class="mut">level ' + botElo + '</span>' : '') + '<span class="grow"></span>' +
+  panel.innerHTML = '<div class="row"><button class="btn" id="pback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>' + (coach ? 'Play coach' : PL.mode === 'bot' ? 'Play bot' : 'Play on') + '</b>' + (PL.mode === 'coach' ? '<span class="mut">level ' + botElo + '</span>' : '') + '<span class="grow"></span>' +
     (coach && !PL.busy && n >= (PL.start.split(' ')[1] === PL.side ? 1 : 2) ? '<button class="btn" id="pundo">↶ Undo</button>' : '') +
     (fromDrill ? '<button class="btn go" id="pnext">Next position</button>' : PL.origin === 'home' && !n ? '<button class="btn" id="pside">Play as ' + (PL.side === 'w' ? 'Black' : 'White') + '</button>' : '') + '</div>' +
     clocksHtml(turn) +
+    (PL.mode === 'bot' ? '<div class="card"><div class="row"><span>Opponent level</span><span class="grow"></span><b id="blv" style="font-size:18px">' + botLevel + '</b></div><input type="range" id="bslider" min="600" max="2600" step="100" value="' + botLevel + '" style="width:100%;accent-color:#81b64c;height:32px"></div>' : '') +
     (PL.over ? '<div class="verdict info"><span class="ic">★</span><span>' + esc(PL.over) + '</span></div>' : '') +
+    (PL.origin === 'home' && n >= 2 && (PL.over || !PL.busy) ? '<button class="btn ' + (PL.over ? 'go big' : '') + '" id="previewg">' + (PL.over ? 'Review game' : 'End game & review') + '</button>' : '') +
     (coach && (PL.note || PL.onote) ? '<div class="card" id="pnote">' + (PL.note || '') + (PL.onote && PL.obadge && PL.obadge.n === n ? '<div id="onote" style="margin-top:6px">' + PL.onote + '</div>' : '<div id="onote" style="margin-top:6px"></div>') + '</div>' : coach ? '<div class="card" id="pnote" style="display:none"><div id="onote"></div></div>' : '');
   const toDrill = () => { stopClock(); Engine.cancelAll(); $('evalbar').style.display = ''; tab = 'drill'; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === 'drill')); };
   $('pback').onclick = () => {
@@ -1292,6 +1297,16 @@ function renderPlay(animate) {
   };
   if ($('pnext')) $('pnext').onclick = () => { toDrill(); session.i++; C = null; nextCard(); };
   if ($('pundo')) $('pundo').onclick = () => { Engine.cancelAll(); stopClock(); PL.moves.splice(turn === PL.side ? -2 : -1); PL.badge = PL.obadge = PL.note = PL.onote = PL.over = PL.bar = PL.oppPend = null; PL.busy = false; renderPlay(); };
+  if ($('bslider')) $('bslider').oninput = e => { botLevel = +e.target.value; $('blv').textContent = botLevel; try { localStorage.setItem('mistakeDrills.botLevel', botLevel); } catch (x) {} };
+  if ($('previewg')) $('previewg').onclick = () => {
+    stopClock(); Engine.cancelAll(); RU.setFen(PL.start); const sans = RU.sanLine(PL.moves);
+    const won = PL.over && /You won/.test(PL.over), lost = PL.over && /checkmated|You ran out/.test(PL.over), draw = PL.over && /draw/.test(PL.over);
+    const res = won ? (PL.side === 'w' ? '1-0' : '0-1') : lost ? (PL.side === 'w' ? '0-1' : '1-0') : draw ? '1/2-1/2' : '*';
+    const id = 100 + MYGAMES.reduce((a, g) => Math.max(a, g.id - 99), 0), who = coach ? 'coach' : 'bot';
+    const g = { id, title: 'vs ' + who + ' (level ' + (coach ? botElo : botLevel) + ')', opp: who + '-' + id, date: new Date().toISOString().slice(0, 10), result: res, tc: 180, me: PL.side, san: sans.join(' '), times: null };
+    MYGAMES.push(g); GAMES.push(g); try { localStorage.setItem('mistakeDrills.games', JSON.stringify(MYGAMES)); } catch (x) {}
+    $('evalbar').style.display = ''; tab = 'games'; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === 'games')); PL.origin = 'reviewed'; openReview(g);
+  };
   if ($('pside')) $('pside').onclick = () => { Engine.cancelAll(); startPlay(PL.start, PL.side === 'w' ? 'b' : 'w', 'home', null, PL.mode); };
   if (PL.over) return;
   if (myTurn) {
@@ -1333,8 +1348,10 @@ async function playerMove(uci, f, my) {
 }
 async function oppMove(f, my) {
   PL.busy = true; const t0 = performance.now();
-  const r = await Engine.analyse(f, 300, null, botOpt()); if (my !== token) { PL.busy = false; return; }
+  const elo = PL.mode === 'bot' ? botLevel : botElo;
+  const r = await Engine.analyse(f, 300, null, botOpt(elo)); if (my !== token) { PL.busy = false; return; }
   let u = r && (r.best || r.pv[0]); if (!u || !G.legal[u]) u = Object.keys(G.legal)[0];
+  if (elo < 1000 && Math.random() < (1000 - elo) / 1500) { const all = Object.keys(G.legal); u = all[Math.floor(Math.random() * all.length)]; }   // the weakest levels sometimes play a random move
   const wait = (PL.mode === 'coach' ? 1400 : 350) - (performance.now() - t0); if (wait > 0) await sleep(wait); if (my !== token) { PL.busy = false; return; }
   PL.opp -= Math.max(.4, PL.oppAvg * (.4 + Math.random() * 1.2));
   if (PL.mode === 'coach') PL.oppPend = { n: PL.moves.length + 1, u, fen: f, san: sanAt(f, u), pre: PL.bar && PL.bar.turn === f.split(' ')[1] ? PL.bar.r : null, prevTo: PL.moves.length ? PL.moves[PL.moves.length - 1].slice(2, 4) : null };
