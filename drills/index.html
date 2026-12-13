@@ -1574,7 +1574,7 @@ function startBook(mode) {
 }
 function progText() {
   const mine = pickedLines(), done = mine.filter(i => BDECK.p && BDECK.p[i] && BDECK.p[i].done).length;
-  let t = 'Your openings: ' + done + ' of ' + mine.length + ' lines mastered';
+  let t = 'Practising ' + deckActive().length + ' lines at a time · ' + done + ' of ' + mine.length + ' mastered';
   if (BK.idx != null) { const P = lprog(BK.idx);
     t += P.done ? ' · this line: mastered ✓' : ' · this line: learning as ' + (P.c === 'w' ? 'White' : 'Black') + ', from move ' + moveNo(P.s) + (P.c === 'w' ? ' (Black comes after)' : ' (White done ✓)'); }
   return t;
@@ -1701,7 +1701,15 @@ function pickedLines() {
   if (BDECK.pick && BDECK.pick.length) return BOOKLINES.map((L, i) => i).filter(i => BDECK.pick.includes(BOOKLINES[i][0]));
   return BOOKLINES.map((L, i) => i).slice(0, SET_SIZE);
 }
-function deckActive() { const mine = pickedLines(), left = mine.filter(i => !(BDECK.p && BDECK.p[i] && BDECK.p[i].done)); return left.length ? left : mine; }
+const LINE_CAP = 10;   // at most 10 lines in play at once, shared out across your openings; a mastered line makes room for the next
+function deckActive() {
+  const mine = pickedLines(), left = mine.filter(i => !(BDECK.p && BDECK.p[i] && BDECK.p[i].done));
+  if (!left.length) return mine;
+  const names = (BDECK.pick && BDECK.pick.length ? BDECK.pick : [...new Set(left.map(i => BOOKLINES[i][0]))]);
+  const by = names.map(n => left.filter(i => BOOKLINES[i][0] === n)), out = [];
+  for (let k = 0; out.length < LINE_CAP && by.some(g => g.length > k); k++) for (const g of by) if (g[k] != null && out.length < LINE_CAP) out.push(g[k]);
+  return out;
+}
 function deckPick() {
   const act = deckActive(), names = [...new Set(act.map(i => BOOKLINES[i][0]))];
   if (!BDECK.bag || !BDECK.bag.filter(n => names.includes(n)).length) { BDECK.bag = shuffle(names.slice()); if (BDECK.bag[0] === BDECK.last && BDECK.bag.length > 1) BDECK.bag.push(BDECK.bag.shift()); }
