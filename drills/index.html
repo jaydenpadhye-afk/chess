@@ -1574,7 +1574,7 @@ function startBook(mode) {
 }
 function progText() {
   const mine = pickedLines(), done = mine.filter(i => BDECK.p && BDECK.p[i] && BDECK.p[i].done).length;
-  let t = 'Your 7 openings: ' + done + ' of ' + mine.length + ' lines mastered';
+  let t = 'Your openings: ' + done + ' of ' + mine.length + ' lines mastered';
   if (BK.idx != null) { const P = lprog(BK.idx);
     t += P.done ? ' · this line: mastered ✓' : ' · this line: learning as ' + (P.c === 'w' ? 'White' : 'Black') + ', from move ' + moveNo(P.s) + (P.c === 'w' ? ' (Black comes after)' : ' (White done ✓)'); }
   return t;
@@ -1587,7 +1587,7 @@ function bkPanel(msg, cls, extra) {
     (follow && BK.ready ? '<div class="swrow" id="btry"><span class="sw"></span><b>Try my own line</b></div>' : '') +
     '<div class="verdict ' + (cls || 'info') + '"><span class="ic">' + (cls === 'ok' ? '✓' : cls === 'bad' ? '✕' : '≡') + '</span><span>' + msg + '</span></div>' + (extra || '') +
     '<div class="row"><button class="btn" id="bshow">Show me</button><button class="btn go grow" id="bnext">Next opening</button></div>' +
-    '<button class="btn" id="bpick">Change my 7 openings</button>' +
+    '<button class="btn" id="bpick">Change my openings</button>' +
     (follow ? '<div class="mut">' + progText() + '</div>' : '<div class="mut">Book moves found this session: ' + BK.found + '</div>');
   $('bback').onclick = () => { $('evalbar').style.display = ''; go('drill'); };
   $('bm1').onclick = () => startBook('follow'); $('bm2').onclick = () => startBook('punish');
@@ -1603,8 +1603,8 @@ function bkBar(fen) {
   const show = r => { if (r && k === BKBAR && view === 'book' && BK && !BK.try) setBar(r, turn); };
   Engine.analyse(fen, 2500, show, { tag: 'bkbar' }).then(show);
 }
-/* before playing: pick the 7 openings to shuffle */
-const PICK_N = 7;
+/* before playing: pick the openings to shuffle */
+const PICK_N = 4;
 function openingGroups() {
   const m = new Map();
   BOOKLINES.forEach((L, i) => { if (!m.has(L[0])) m.set(L[0], { name: L[0], sides: new Set(), n: 0 }); const g = m.get(L[0]); g.sides.add(L[2]); g.n++; });
@@ -1631,7 +1631,7 @@ function pickOpenings(mode) {
       render();
     });
   };
-  panel.innerHTML = '<div class="row"><button class="btn" id="pback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>Choose your 7 openings</b></div>' +
+  panel.innerHTML = '<div class="row"><button class="btn" id="pback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>Choose your 4 openings</b></div>' +
     '<div class="mut">These get shuffled. Each line starts a few moves from the end and moves one move earlier every time you play it cleanly, first as White, then as Black. Most common openings are at the top.</div>' +
     '<input id="pq" type="search" placeholder="Search openings" autocomplete="off" style="min-height:42px">' +
     '<div class="row"><span id="pcount" class="grow" style="font-weight:700"></span><button class="btn" id="pauto">Pick for me</button><button class="btn" id="pclear">Clear</button></div>' +
