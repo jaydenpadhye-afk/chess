@@ -1337,7 +1337,7 @@ function renderPlay(animate) {
   const f = plFen(), turn = f.split(' ')[1], n = PL.moves.length, lastU = PL.moves[n - 1], coach = PL.mode === 'coach', bar = PL.mode !== 'bot';
   let prevArr = null; if (animate && n) { let pf = PL.start; for (const u of PL.moves.slice(0, -1)) pf = after(pf, u); prevArr = parseFen(pf); }
   const arr = parseFen(f), bg = PL.badge, mineAt = bg && arr[bg.sq] && ((arr[bg.sq] === arr[bg.sq].toUpperCase()) === (PL.side === 'w'));
-  const ba = coach && PL.bestArrow && (PL.bestArrow.n === n || PL.bestArrow.n === n - 1) ? [[PL.bestArrow.u, 'g']] : [];
+  const ba = [];   // best-move arrows are shown in game review only
   setPos(f, { arrows: ba, flip: PL.side === 'b', last: lastU ? [lastU.slice(0, 2), lastU.slice(2, 4)] : [], anim: prevArr ? animOf(prevArr, lastU) : null,
     badge: coach ? [bg && (bg.n === n || (bg.n === n - 1 && mineAt)) ? bg : null, PL.obadge && PL.obadge.n === n ? PL.obadge : null].filter(Boolean) : null });
   $('evalbar').style.display = bar ? '' : 'none';
