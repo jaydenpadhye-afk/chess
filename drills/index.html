@@ -543,6 +543,7 @@ function parseFen(fen) {
 const G = { fen: '', arr: [], legal: {}, flip: false, last: [], sel: null, interactive: false, onMove: null, hint: [], marks: {}, badge: null, arrows: [] };
 const bd = $('board'), pcs = $('pieces'), ghost = $('ghost');
 function setPos(fen, o = {}) {
+  const prevArr = G.arr;
   G.fen = fen; G.arr = parseFen(fen);
   RU.setFen(fen); G.legal = {}; for (const m of RU.legalList()) G.legal[m.uci] = m.san;
   G.turn = fen.split(' ')[1];
@@ -550,9 +551,16 @@ function setPos(fen, o = {}) {
   if (o.flip !== undefined) G.flip = o.flip;
   G.last = (o.last || []).filter(x => x && x.length === 2).map(SQI);
   G.pick = null; G.sel = null; G.hint = o.hint || []; G.marks = o.marks || {}; G.badge = o.badge || null; G.arrows = o.arrows || [];
+  if (o.anim && o.anim.length && !o.silent) { try { const [fr, to] = o.anim[0]; moveSound(o.prevArr || prevArr, SQN(fr) + SQN(to), fen); } catch (e) {} }
   draw(o.anim);
 }
 function after(fen, uci) { RU.setFen(fen); if (!RU.play(uci)) return null; return RU.fen(); }
+function moveSound(arr, uci, fenAfter) {
+  const t = SQI(uci.slice(2, 4)), f = SQI(uci.slice(0, 2)), pc = (arr[f] || '').toLowerCase();
+  const cap = arr[t] || (pc === 'p' && (f % 8) !== (t % 8));
+  RU.setFen(fenAfter); const chk = RU.inCheck(), mate = chk && !RU.legalList().length;
+  if (mate) sfx('master'); else if (chk) { sfx('move'); setTimeout(() => sfx('check'), 60); } else sfx(cap ? 'capture' : 'move');
+}
 function animOf(arr, uci) {
   const f = SQI(uci.slice(0, 2)), t = SQI(uci.slice(2, 4)), a = [[f, t]];
   if ((arr[f] || '').toLowerCase() === 'k' && Math.abs((f % 8) - (t % 8)) === 2) { const r = Math.floor(f / 8) * 8, ks = (t % 8) === 6; a.push([r + (ks ? 7 : 0), r + (ks ? 5 : 3)]); }
@@ -639,7 +647,7 @@ const endDrag = e => {
 };
 bb.addEventListener('pointerup', endDrag); bb.addEventListener('pointercancel', endDrag);
 addEventListener('resize', () => draw());
-function shake() { bb.classList.remove('shake'); void bb.offsetWidth; bb.classList.add('shake'); }
+function shake() { sfx('bad'); bb.classList.remove('shake'); void bb.offsetWidth; bb.classList.add('shake'); }
 function setBar(r, turn) {          // r from side to move; bar shows White's share at the bottom
   const eb = $('evalbar'); eb.classList.toggle('flip', G.flip);
   if (!r) { eb.classList.add('off'); eb.style.setProperty('--blk', '50%'); eb.querySelector('span').textContent = ''; return; }
@@ -651,6 +659,25 @@ function setBar(r, turn) {          // r from side to move; bar shows White's sh
   const sp = eb.querySelector('span'); let t = evalText(r, wv); if (innerWidth > 700) { t = t.replace(/^[+-]/, ''); if (/^\d\d/.test(t)) t = String(Math.round(+t)); }
   sp.textContent = t; sp.className = cp < 0 ? 'blk' : '';
 }
+
+let soundOn = true; try { soundOn = localStorage.getItem('mistakeDrills.sound') !== '0'; } catch (e) {}
+let AC=null;
+function ac(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();return AC;}
+function noise(t,dur,freq,vol){const a=AC,b=a.createBuffer(1,a.sampleRate*dur,a.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,3);
+  const s=a.createBufferSource();s.buffer=b;const f=a.createBiquadFilter();f.type='bandpass';f.frequency.value=freq;f.Q.value=1.2;const g=a.createGain();g.gain.value=vol;s.connect(f).connect(g).connect(a.destination);s.start(t);}
+function tone(t,freq,dur,vol,type){const a=AC,o=a.createOscillator(),g=a.createGain();o.type=type||'sine';o.frequency.value=freq;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g).connect(a.destination);o.start(t);o.stop(t+dur+.02);}
+function sfx(k){
+  if(!soundOn) return; try{ if(!ac())return; const t=AC.currentTime;
+  if(k==='move') noise(t,.07,1700,.9);
+  else if(k==='capture'){noise(t,.11,900,1.3);noise(t+.02,.06,2400,.4);}
+  else if(k==='bad'){tone(t,220,.16,.12,'triangle');tone(t+.12,165,.22,.12,'triangle');}
+  else if(k==='check'){tone(t,880,.12,.07,'square');}
+  else if(k==='bad'&&false){}
+  else if(k==='line'){[523,659,784].forEach((f,i)=>tone(t+i*.09,f,.25,.09,'triangle'));}
+  else if(k==='master'){[523,659,784,1047,1319].forEach((f,i)=>tone(t+i*.09,f,.4,.09,'triangle'));}
+  }catch(e){}
+}
+
 
 /* ---------- plain-words explanations ---------- */
 function fromMulti(ev, uci) {          // was this move already analysed while the player was thinking?
@@ -924,6 +951,7 @@ async function onDrillMove(uci, my) {
   };
 }
 async function solved(uci, alt, my) {
+  setTimeout(() => sfx('line'), 200);
   Engine.cancelAll();
   const p = C.p, pid = p.id; G.interactive = false; C.busy = true;
   const how = C.stage >= 4 ? 'shown' : C.stage > 0 ? 'hint' : C.tries === 0 ? 'first' : 'clean';
@@ -996,9 +1024,10 @@ function renderStats() {
     rows.map(r => '<div class="trow"><span><b>' + esc(THEMES[r.k][0]) + '</b> <span class="mut">· ' + r.pos + ' positions · vs ' + esc([...r.g].slice(0, 3).join(', ')) + (r.g.size > 3 ? ' +' + (r.g.size - 3) : '') + '</span></span><b>' + (r.pct === null ? '–' : r.pct + '%') + '</b><div class="prog"><i style="width:' + (r.pct || 0) + '%;background:' + (r.pct === null ? 'transparent' : r.pct < 50 ? 'var(--bad)' : r.pct < 80 ? 'var(--hint)' : 'var(--green)') + '"></i></div></div>').join('') +
     '<div class="mut">Weakest themes are listed first. A dash means you haven’t drilled that theme yet.</div></div>' +
     (() => { let k = 0, kt = 0; for (const p of POS) { const r = rec(p.id); k += r.k || 0; kt += r.kt || 0; } return '<div class="card trow"><span><b>Safety checks</b> <span class="mut">· found every enemy check</span></span><b>' + (kt ? Math.round(100 * k / kt) + '%' : '–') + '</b><div class="prog"><i style="width:' + (kt ? 100 * k / kt : 0) + '%"></i></div></div>'; })() +
-    '<div class="row"><button class="btn" id="browse">All positions</button><button class="btn" id="sft">Safety check: ' + (safetyOn ? 'on' : 'off') + '</button></div>' +
+    '<div class="row"><button class="btn" id="sndt">Sound: ' + (soundOn ? 'on' : 'off') + '</button><button class="btn" id="browse">All positions</button><button class="btn" id="sft">Safety check: ' + (safetyOn ? 'on' : 'off') + '</button></div>' +
     '<div class="row"><button class="btn warn" id="reset">Reset my progress</button></div>';
   $('browse').onclick = renderList;
+  $('sndt').onclick = () => { soundOn = !soundOn; try { localStorage.setItem('mistakeDrills.sound', soundOn ? '1' : '0'); } catch (e) {} if (soundOn) sfx('move'); renderStats(); };
   $('sft').onclick = () => { safetyOn = !safetyOn; try { localStorage.setItem('mistakeDrills.safety', safetyOn ? '1' : '0'); } catch (e) {} renderStats(); };
   $('reset').onclick = e => {
     const b = e.currentTarget;
@@ -1064,7 +1093,7 @@ const inBook = fen => BOOK.has(fnv(fen.split(' ').slice(0, 2).join(' ')));
 const winp = cp => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * Math.max(-4000, Math.min(4000, cp)))) - 1);
 const CLS = {
   brilliant: ['!!', '#1baca6', 'Brilliant', 'a brilliant move: a sound sacrifice'], great: ['!', '#5c8bb0', 'Great', 'a great move: the only good one'],
-  book: ['≡', '#a88865', 'Book', 'a known opening move'], best: ['★', '#81b64c', 'Best', 'the best move'], excellent: ['✔', '#81b64c', 'Excellent', 'an excellent move'],
+  book: ['<svg viewBox="0 0 24 24" width="12" height="12" style="display:block"><path fill="#fff" d="M3 5.5C5.5 4.5 8.5 4.6 11 6v13c-2.5-1.3-5.5-1.4-8-.4zm18 0c-2.5-1-5.5-.9-8 .5v13c2.5-1.3 5.5-1.4 8-.4z"/></svg>', '#a88865', 'Book', 'a known opening move'], best: ['★', '#81b64c', 'Best', 'the best move'], excellent: ['✔', '#81b64c', 'Excellent', 'an excellent move'],
   good: ['✓', '#77915f', 'Good', 'a good move'], inaccuracy: ['?!', '#e6b422', 'Inaccuracy', 'an inaccuracy'], mistake: ['?', '#f08a3c', 'Mistake', 'a mistake'],
   miss: ['✕', '#ee6b5e', 'Miss', 'a missed chance'], blunder: ['??', '#e0392b', 'Blunder', 'a blunder']
 };
