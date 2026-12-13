@@ -615,11 +615,23 @@ function tryMove(f, t) {
   const base = SQN(f) + SQN(t), uci = G.legal[base] ? base : (G.legal[base + 'q'] ? base + 'q' : null);
   G.sel = null;
   if (!uci) { draw(); return; }
+  if (uci.length === 5) return promoPick(base, f, t);
   G.onMove && G.onMove(uci);
+}
+function promoPick(base, f, t) {        // let the player choose the new piece
+  const white = G.arr[f] === G.arr[f].toUpperCase(), [x, y] = vxy(t), down = y === 0;
+  const box = document.createElement('div'); box.id = 'promo';
+  box.style.cssText = 'position:absolute;left:' + x * 12.5 + '%;' + (down ? 'top:0' : 'bottom:0') + ';width:12.5%;z-index:20;background:#f3f2f0;border-radius:6px;box-shadow:0 6px 20px #000a;display:flex;flex-direction:' + (down ? 'column' : 'column-reverse');
+  box.innerHTML = 'qrbn'.split('').map(p => '<button data-p="' + p + '" style="aspect-ratio:1;width:100%;padding:6%">' + pieceSVG(white ? p.toUpperCase() : p) + '</button>').join('') + '<button data-p="" style="padding:4px;color:#555;font-weight:800">✕</button>';
+  const close = () => { box.remove(); draw(); };
+  box.onpointerdown = e => e.stopPropagation();
+  box.querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); close(); if (b.dataset.p && G.legal[base + b.dataset.p]) G.onMove && G.onMove(base + b.dataset.p); });
+  const old = $('promo'); if (old) old.remove(); bb.appendChild(box);
 }
 let dragFrom = null, moved = false;
 const bb = $('boardbox');
 bb.addEventListener('pointerdown', e => {
+  if (G.edit) { const i = sqAt(e.clientX, e.clientY); if (i !== null) editPlace(i); return; }
   if (G.pick) { const i = sqAt(e.clientX, e.clientY); if (i !== null) { if (G.pick.has(i)) G.pick.delete(i); else G.pick.add(i); G.marks = {}; for (const x of G.pick) G.marks[x] = 'sel'; draw(); } return; }
   if (!G.interactive) return;
   const i = sqAt(e.clientX, e.clientY); if (i === null) return;
@@ -788,6 +800,7 @@ function grade(pid, how, repeat) {
 let tab = 'drill', view = 'home', session = null, size = 10, token = 0;
 const panel = $('panel');
 function go(t) {
+  G.edit = false; const pr = $('promo'); if (pr) pr.remove();
   tab = t; token++; Engine.cancelAll(); G.interactive = false; G.onMove = null;
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   stopClock(); $('evalbar').style.display = ''; showBoard(t === 'drill' || t === 'analyze' || t === 'play');
@@ -1053,7 +1066,47 @@ const ANEV = new Map();
 const FIG = { K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘' }, FIGB = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞' };
 function figSan(san, white) { const m = /^([KQRBN])/.exec(san); return m ? '<span style="font-size:1.15em;font-family:\'Segoe UI Symbol\',\'Apple Symbols\',sans-serif">' + (white ? FIG : FIGB)[m[1]] + '\uFE0E</span>' + esc(san.slice(1)) : esc(san); }
 function anFen() { let f = AN.start; for (const u of AN.moves) f = after(f, u) || f; return f; }
+/* ---------- board editor ---------- */
+let ED = null;
+function startEdit(fen) {
+  view = 'edit'; token++; Engine.cancelAll(); ED = { arr: parseFen(fen), turn: fen.split(' ')[1], piece: 'P' };
+  G.interactive = false; G.onMove = null; G.edit = true; G.arrows = []; G.badge = null; setBar(null); drawEdit();
+}
+function editFen() {
+  let s = ''; for (let r = 7; r >= 0; r--) { let e = 0; for (let f = 0; f < 8; f++) { const p = ED.arr[r * 8 + f]; if (!p) { e++; continue; } if (e) { s += e; e = 0; } s += p; } if (e) s += e; if (r) s += '/'; }
+  const a = ED.arr; let c = '';
+  if (a[4] === 'K') { if (a[7] === 'R') c += 'K'; if (a[0] === 'R') c += 'Q'; }
+  if (a[60] === 'k') { if (a[63] === 'r') c += 'k'; if (a[56] === 'r') c += 'q'; }
+  return s + ' ' + ED.turn + ' ' + (c || '-') + ' - 0 1';
+}
+function editPlace(i) { ED.arr[i] = ED.arr[i] === ED.piece ? '' : ED.piece; drawEdit(true); }
+function drawEdit(boardOnly) {
+  G.fen = editFen(); G.arr = ED.arr.slice(); G.legal = {}; G.last = []; G.marks = {}; G.hint = []; G.mateSq = -1; G.flip = AN.flip; draw();
+  $('turnline').textContent = 'Tap a square to place the chosen piece; tap it again to remove it';
+  if (boardOnly) { const m = $('edmsg'); if (m) m.textContent = ''; return; }
+  const pal = ['P', 'N', 'B', 'R', 'Q', 'K', 'p', 'n', 'b', 'r', 'q', 'k'];
+  panel.innerHTML = '<div class="row"><button class="btn" id="eback" style="min-width:52px;font-size:20px">←</button><b>Set up a position</b></div>' +
+    '<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px">' + pal.map(p => '<button data-pc="' + p + '" style="aspect-ratio:1;border-radius:8px;background:' + (ED.piece === p ? '#81b64c' : 'var(--bg2)') + ';padding:8%">' + pieceSVG(p) + '</button>').join('') + '</div>' +
+    '<div><h3 style="margin-bottom:6px">Side to move</h3><div class="chips"><button id="tw" class="' + (ED.turn === 'w' ? 'on' : '') + '">White</button><button id="tb" class="' + (ED.turn === 'b' ? 'on' : '') + '">Black</button></div></div>' +
+    '<div class="row"><button class="btn" id="eclear">Clear board</button><button class="btn" id="estart">Starting position</button><button class="btn" id="eflip">Flip</button></div>' +
+    '<button class="btn go big" id="edone">Analyze this position</button><div class="mut" id="edmsg"></div>';
+  panel.querySelectorAll('[data-pc]').forEach(b => b.onclick = () => { ED.piece = b.dataset.pc; drawEdit(); });
+  $('tw').onclick = () => { ED.turn = 'w'; drawEdit(); }; $('tb').onclick = () => { ED.turn = 'b'; drawEdit(); };
+  $('eclear').onclick = () => { ED.arr = Array(64).fill(''); drawEdit(); };
+  $('estart').onclick = () => { ED.arr = parseFen(STARTFEN); ED.turn = 'w'; drawEdit(); };
+  $('eflip').onclick = () => { AN.flip = !AN.flip; drawEdit(); };
+  $('eback').onclick = () => { G.edit = false; renderAnalyze(); };
+  $('edone').onclick = () => {
+    const a = ED.arr, msg = t => { $('edmsg').textContent = t; };
+    if (a.filter(x => x === 'K').length !== 1 || a.filter(x => x === 'k').length !== 1) return msg('Each side needs exactly one king.');
+    if ([0, 1, 2, 3, 4, 5, 6, 7, 56, 57, 58, 59, 60, 61, 62, 63].some(i => a[i] && a[i].toLowerCase() === 'p')) return msg('Pawns can’t stand on the first or last rank.');
+    const fen = editFen(), other = fen.replace(/ [wb] /, ' ' + (ED.turn === 'w' ? 'b' : 'w') + ' ');
+    RU.setFen(other); if (RU.inCheck()) return msg('The side that isn’t moving is in check, so this position can’t happen.');
+    G.edit = false; AN = { start: fen, moves: [], flip: AN.flip }; renderAnalyze();
+  };
+}
 function renderAnalyze() {
+  G.edit = false;
   view = 'analyze'; const my = ++token; Engine.cancelAll();
   if (AN.k == null || AN.k > AN.moves.length) AN.k = AN.moves.length;
   const fens = [AN.start]; for (const u of AN.moves) fens.push(after(fens[fens.length - 1], u) || fens[fens.length - 1]);
@@ -1093,13 +1146,15 @@ function renderAnalyze() {
     '<div class="row"><button class="btn" id="aprev"' + (k ? '' : ' disabled') + '>◀</button><button class="btn" id="anext"' + (k < AN.moves.length ? '' : ' disabled') + '>▶</button>' +
     (bookU ? '<button class="btn go" id="abook">Book move</button>' : '') + '<button class="btn" id="abest" disabled>Best move</button><button class="btn" id="aflip">Flip</button></div>' +
     ml + (over ? '' : '<button class="btn" id="aplay">▶ Play from here as ' + (turn === 'w' ? 'White' : 'Black') + '</button>') +
-    '<details><summary>Set up a different position</summary><div style="display:grid;gap:8px;margin-top:6px"><div class="row"><button class="btn" id="astart">Starting position</button></div><div class="mut">Or paste a FEN (on chess.com: Share → FEN):</div><input class="fen" id="fenin" placeholder="FEN"><div class="row"><button class="btn" id="fenload">Load FEN</button><span class="mut" id="fenmsg"></span></div></div></details>';
+    '<button class="btn" id="aedit">✎ Set up a position</button>' +
+    '<details><summary>Paste a position (FEN)</summary><div style="display:grid;gap:8px;margin-top:6px"><div class="row"><button class="btn" id="astart">Starting position</button></div><div class="mut">Or paste a FEN (on chess.com: Share → FEN):</div><input class="fen" id="fenin" placeholder="FEN"><div class="row"><button class="btn" id="fenload">Load FEN</button><span class="mut" id="fenmsg"></span></div></div></details>';
   const goK = kk => { AN.justMoved = kk === AN.k + 1; AN.k = kk; renderAnalyze(); };
   $('aprev').onclick = () => goK(k - 1); $('anext').onclick = () => goK(k + 1);
   panel.querySelectorAll('.mlist [data-k]').forEach(b => b.onclick = () => goK(+b.dataset.k));
   $('aflip').onclick = () => { AN.flip = !AN.flip; renderAnalyze(); };
   if ($('aplay')) $('aplay').onclick = () => startPlay(f, turn, 'analyze', null, 'playon');
   $('astart').onclick = () => { AN = { start: STARTFEN, moves: [], flip: false }; renderAnalyze(); };
+  $('aedit').onclick = () => startEdit(f);
   $('fenload').onclick = () => {
     const v = $('fenin').value.trim(); let ok = false;
     try { if (/^([pnbrqkPNBRQK1-8]+\/){7}[pnbrqkPNBRQK1-8]+ [wb]/.test(v)) { const b = parseFen(v); if (b.filter(x => x === 'K').length === 1 && b.filter(x => x === 'k').length === 1) { RU.setFen(v); RU.legalList(); ok = true; } } } catch (e) {}
