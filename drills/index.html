@@ -1406,6 +1406,13 @@ async function botPick(fen, elo) {
   const depth = Math.max(2, Math.min(16, Math.round(2 + (elo - 600) / 1000 * 7))), temp = 14 * Math.exp(-(elo - 600) / 480);
   const r = await Engine.analyse(fen, 400, null, { multipv: 6, go: elo >= 2000 ? 'go movetime ' + (elo >= 2400 ? 350 : 200) : 'go depth ' + depth });
   if (!r) return null;
+  // Once the game is decided (a big advantage, a forced mate, or a bare endgame), play it out properly:
+  // the winning side finishes the job and the losing side defends as long as it can, instead of drifting.
+  const pieces = fen.split(' ')[0].replace(/[^a-zA-Z]/g, '').length, top = r.multi && r.multi[1] ? r.multi[1] : r;
+  if (pieces <= 6 || top.mate != null || Math.abs(top.score) >= 500) {
+    const full = await Engine.analyse(fen, 900, null, { go: 'go movetime 900' });
+    return full && (full.best || full.pv[0]) || r.best || r.pv[0] || null;
+  }
   const lines = r.multi ? Object.values(r.multi).filter(x => x.pv && x.pv[0]) : [];
   if (lines.length < 2) return r.best || r.pv[0] || null;
   // how much worse than the best move: winning chances lost, plus material-sized losses even when the game is already decided
