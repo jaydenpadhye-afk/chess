@@ -45,7 +45,11 @@ main{max-width:1080px;margin:0 auto;padding:12px;display:grid;gap:14px;align-ite
   .boardbox{flex:none;width:100%}
   .under{max-width:none}
   main{padding:8px}
-  .foot{margin-top:4px}
+  .swrow{display:flex;align-items:center;gap:10px;background:var(--bg2);border-radius:8px;padding:10px 12px;cursor:pointer}
+.sw{width:46px;height:26px;border-radius:99px;background:var(--panel2);position:relative;flex:0 0 auto;transition:background .2s}
+.sw::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .2s}
+.sw.on{background:var(--green)}.sw.on::after{transform:translateX(20px)}
+.foot{margin-top:4px}
 }
 .boardbox{position:relative;flex:1;aspect-ratio:1;border-radius:5px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 6px 20px #0007}
 #board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:100%;height:100%}
@@ -1552,6 +1556,7 @@ function openingName(fen, holder) {
 }
 const bookMovesAt = fen => { RU.setFen(fen); return RU.legalList().filter(m => inBook(after(fen, m.uci))); };
 function startBook(mode) {
+  if (BK) BK.try = null;
   tab = 'book'; view = 'book'; stopClock(); Engine.cancelAll(); document.querySelectorAll('#tabs button').forEach(b => b.classList.remove('on'));
   showBoard(true); $('evalbar').style.display = 'none'; scrollTo(0, 0);
   BK = { mode: mode || (BK && BK.mode) || 'follow', found: BK ? BK.found : 0, rounds: BK ? BK.rounds : 0 };
@@ -1562,6 +1567,7 @@ function bkPanel(msg, cls, extra) {
   panel.innerHTML = '<div class="row"><button class="btn" id="bback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>' + (follow ? 'Find the book move' : 'Punish the non-book move') + '</b></div>' +
     '<div class="chips"><button id="bm1" class="' + (follow ? 'on' : '') + '">Find the book move</button><button id="bm2" class="' + (follow ? '' : 'on') + '">Punish the non-book move</button></div>' +
     '<div style="font-weight:800;font-size:17px">' + esc(BK.fen && BK.fen !== STARTFEN ? openingName(BK.fen) : '') + '</div>' +
+    (follow ? '<div class="swrow" id="btry"><span class="sw"></span><b>Try my own line</b></div>' : '') +
     '<div class="verdict ' + (cls || 'info') + '"><span class="ic">' + (cls === 'ok' ? '✓' : cls === 'bad' ? '✕' : '≡') + '</span><span>' + msg + '</span></div>' + (extra || '') +
     '<div class="row"><button class="btn" id="bshow">Show me</button><button class="btn go grow" id="bnext">Next opening</button></div>' +
     (follow ? '<div class="mut">Your set: ' + deckActive().length + ' lines · ' + Object.values(BDECK.s).filter(x => x >= NEED).length + ' learned' + (BK.idx != null ? ' · this line ' + (BDECK.s[BK.idx] || 0) + '/' + NEED + ' clean runs' : '') + '</div>' : '<div class="mut">Book moves found this session: ' + BK.found + '</div>');
@@ -1569,6 +1575,44 @@ function bkPanel(msg, cls, extra) {
   $('bm1').onclick = () => startBook('follow'); $('bm2').onclick = () => startBook('punish');
   $('bnext').onclick = () => { Engine.cancelAll(); bookRound(); };
   $('bshow').onclick = () => { if (BK.answer) { G.arrows = [[BK.answer, 'g']]; draw(); BK.shown = true; } };
+  if ($('btry')) $('btry').onclick = () => { BK.try = { fen: BK.fen, ply: BK.ply, onLine: BK.onLine, last: G.last.map(SQN), flip: G.flip }; tryTurn(); };
+}
+/* try my own line: play any move, the engine answers with its best reply so you can see why it fails */
+function tryPanel(msg, cls, extra) {
+  panel.innerHTML = '<div class="row"><button class="btn" id="bback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>Find the book move</b></div>' +
+    '<div class="swrow" id="btry"><span class="sw on"></span><b>Try my own line</b><span class="mut" style="margin-left:auto">turn off to go back</span></div>' +
+    '<div style="font-weight:800;font-size:17px">' + esc(openingName(BK.fen)) + '</div>' +
+    (msg ? '<div class="verdict ' + (cls || 'info') + '"><span class="ic">' + (cls === 'ok' ? '✓' : cls === 'bad' ? '✕' : '?') + '</span><span>' + msg + '</span></div>' : '') + (extra || '');
+  $('bback').onclick = () => { BK.try = null; $('evalbar').style.display = ''; go('drill'); };
+  $('btry').onclick = () => { const t = BK.try; BK.try = null; token++; Engine.cancelAll(); $('evalbar').style.display = 'none'; setBar(null);
+    BK.fen = t.fen; BK.ply = t.ply; BK.onLine = t.onLine; setPos(BK.fen, { flip: t.flip, last: t.last }); bookUserTurn(token); };
+}
+function tryTurn(note) {
+  const my = ++token; Engine.cancelAll(); const f = BK.fen, turn = f.split(' ')[1];
+  $('evalbar').style.display = ''; G.interactive = true; G.hint = [];
+  $('turnline').textContent = (turn === 'w' ? 'White' : 'Black') + ' to move · your own line';
+  tryPanel(note ? note.msg : 'Play the move you think is better. The engine will answer with its strongest reply.', note ? note.cls : 'info', note ? note.extra : '');
+  let pre = null; const live = r => { if (!r || my !== token) return; pre = r; setBar(r, turn); };
+  Engine.analyse(f, LONG, live, { multipv: 5 }).then(live);
+  if (!Object.keys(G.legal).length) { G.interactive = false; return; }
+  G.onMove = async uci => {
+    G.interactive = false; Engine.cancelAll(); const p0 = pre, a = G.arr.slice(), san = G.legal[uci], f2 = after(f, uci), to = SQI(uci.slice(2, 4));
+    setPos(f2, { flip: G.flip, last: [uci.slice(0, 2), uci.slice(2, 4)], anim: animOf(a, uci) });
+    tryPanel('<span class="spin"></span> ' + esc(san));
+    const L = fromMulti(p0, uci); let post = L ? { score: -L.score, mate: L.mate != null ? -L.mate : null, pv: L.pv.slice(1), depth: L.depth } : null;
+    if (!post) post = await Engine.analyse(f2, T); if (my !== token || !post) return;
+    const c = p0 ? (rate(p0, post, uci, f2, false, { fenBefore: f }) || 'good') : 'good', loss = p0 ? p0.score + post.score : 0;
+    setPos(f2, { flip: G.flip, last: [uci.slice(0, 2), uci.slice(2, 4)], badge: { sq: to, txt: CLS[c][0], col: CLS[c][1] } }); setBar(post, f2.split(' ')[1]);
+    const bad = ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(c), bookAlt = p0 && p0.pv[0] && inBook(after(f, p0.pv[0]));
+    const msg = '<span class="mv">' + esc(san) + '</span> ' + cbadge(c) + ' ' + (bad ? esc(explain(f2, post.pv, loss, post.mate > 0 ? post.mate : null)) + '.' : CLS[c][2] + (c === 'book' ? ': this is book too.' : '. It holds up fine.'));
+    const reply = post.pv[0];
+    tryPanel(msg, bad ? 'bad' : 'ok', bad ? '<div>' + whyText(f2, post.pv) + '</div>' : '');
+    if (!reply) return;
+    await sleep(900); if (my !== token) return;
+    const a2 = G.arr.slice(); BK.fen = after(f2, reply);
+    setPos(BK.fen, { flip: G.flip, last: [reply.slice(0, 2), reply.slice(2, 4)], anim: animOf(a2, reply), arrows: [[reply, 'r']] });
+    tryTurn({ msg, cls: bad ? 'bad' : 'ok', extra: '<div class="mut">Engine replied <span class="mv">' + esc(sanAt(f2, reply)) + '</span>. Keep going, or turn the switch off to go back.</div>' });
+  };
 }
 /* the repeating set: 8 lines, most common first; a line is learned after 3 clean runs, then the next one joins */
 const SET_SIZE = 8, NEED = 3;
@@ -1591,6 +1635,7 @@ function deckDone(clean) {
   return clean ? ' Clean run ' + n + ' of ' + NEED + ' for this line.' : ' Mistakes this time, so this line’s count starts over.';
 }
 async function bookRound() {
+  if (BK) BK.try = null;
   const my = ++token; G.interactive = false; BK.rounds++; BK.answer = null; BK.shown = false; BK.misses = 0; BK.clean = true;
   BK.idx = deckPick(); const L = BOOKLINES[BK.idx], sans = L[3].split(' ');
   BK.side = L[2]; BK.name = L[0] + ': ' + L[1]; BK.lastName = ''; BK.line = []; BK.onLine = true;
