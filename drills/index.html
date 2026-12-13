@@ -1226,9 +1226,18 @@ function renderGames() {
 async function openReview(g) {
   buildGame(g); RV = { g, k: 0, flip: g.me === 'b' }; view = 'review'; showBoard(true); scrollTo(0, 0);
   const my = ++token; Engine.cancelAll(); drawReview();
-  for (let i = g.ev.length; i < g.fens.length; i++) {
+  if (g.pre) { g.pre.forEach((e, i) => { if (e && (e.depth >= 12 || e.mate != null) && !g.ev[i]) g.ev[i] = e; }); g.pre = null; }
+  const todo = []; for (let i = 0; i < g.fens.length; i++) if (!g.ev[i]) todo.push(i);
+  const rateAt = i => { if (i > 0 && g.ev[i] && g.ev[i - 1]) g.cls[i - 1] = rate(g.ev[i - 1], g.ev[i], g.ucis[i - 1], g.fens[i], i > 1 && isBad(g.cls[i - 2]), { fenBefore: g.fens[i - 1], prevTo: i > 1 ? g.ucis[i - 2].slice(2, 4) : null }); };
+  for (let i = 1; i < g.fens.length; i++) rateAt(i);
+  if (view === 'review') drawReview(true);
+  for (const i of todo) {
     const r = await Engine.analyse(g.fens[i], T, null, { multipv: 2 }); if (my !== token) return;
-    g.ev[i] = r;
+    g.ev[i] = r; rateAt(i); rateAt(i + 1);
+    if (view === 'review') drawReview(true);
+  }
+  for (let i = 1; i < g.fens.length; i++) rateAt(i);
+  if (false) {
     if (i > 0) g.cls[i - 1] = rate(g.ev[i - 1], r, g.ucis[i - 1], g.fens[i], i > 1 && isBad(g.cls[i - 2]), { fenBefore: g.fens[i - 1], prevTo: i > 1 ? g.ucis[i - 2].slice(2, 4) : null });
     if (view === 'review') drawReview(true);
   }
@@ -1236,7 +1245,7 @@ async function openReview(g) {
   const added = autoDrills(g); if (added && view === 'review') { RV.note = added + ' of your mistakes from this game ' + (added === 1 ? 'was' : 'were') + ' added to your drills.'; drawReview(true); }
 }
 function drawReview(keepScroll) {
-  const g = RV.g, k = RV.k, n = g.ucis.length, done = g.ev.length >= g.fens.length;
+  const g = RV.g, k = RV.k, n = g.ucis.length, nev = g.ev.filter(Boolean).length, done = nev >= g.fens.length;
   const u = k > 0 ? g.ucis[k - 1] : null, c = k > 0 ? g.cls[k - 1] : null;
   const arrows = c && !['book', 'best', 'great', 'brilliant'].includes(c) && g.ev[k - 1] && g.ev[k - 1].pv[0] ? [[g.ev[k - 1].pv[0], 'g']] : [];
   if (!keepScroll || G.fen !== g.fens[k] || true) setPos(g.fens[k], { flip: RV.flip, last: u ? [u.slice(0, 2), u.slice(2, 4)] : [], badge: c ? { sq: SQI(u.slice(2, 4)), txt: CLS[c][0], col: CLS[c][1] } : null, arrows, anim: RV.anim && u ? animOf(parseFen(g.fens[k - 1]), u) : null });
@@ -1253,7 +1262,7 @@ function drawReview(keepScroll) {
   if (done) {
     const cnt = { w: {}, b: {} }; g.cls.forEach((x, i) => { const s = i % 2 ? 'b' : 'w'; cnt[s][x] = (cnt[s][x] || 0) + 1; });
     sum = '<div class="card sum"><span class="mut">Move ratings</span><b>White</b><b>Black</b>' + Object.keys(CLS).filter(x => cnt.w[x] || cnt.b[x]).map(x => '<span>' + cbadge(x) + ' ' + CLS[x][2] + '</span><b>' + (cnt.w[x] || 0) + '</b><b>' + (cnt.b[x] || 0) + '</b>').join('') + '</div>';
-  } else sum = '<div><div class="mut" style="margin-bottom:4px"><span class="spin"></span> Engine is rating the moves (2 seconds each)… ' + Math.max(0, g.ev.length - 1) + ' of ' + n + '</div><div class="prog"><i style="width:' + (100 * g.ev.length / g.fens.length) + '%"></i></div></div>';
+  } else sum = '<div><div class="mut" style="margin-bottom:4px"><span class="spin"></span> Engine is rating the moves (2 seconds each)… ' + Math.max(0, nev - 1) + ' of ' + n + '</div><div class="prog"><i style="width:' + (100 * nev / g.fens.length) + '%"></i></div></div>';
   let ml = '<div class="mlist">';
   for (let i = 0; i < n; i += 2) { ml += '<span class="n">' + (i / 2 + 1) + '.</span>'; for (const j of [i, i + 1]) ml += j < n ? '<button data-k="' + (j + 1) + '" class="' + (k === j + 1 ? 'on' : '') + '">' + esc(g.sans[j]) + cbadge(g.cls[j]) + '</button>' : '<span></span>'; }
   ml += '</div>';
@@ -1318,7 +1327,8 @@ function renderPlay(animate) {
   const f = plFen(), turn = f.split(' ')[1], n = PL.moves.length, lastU = PL.moves[n - 1], coach = PL.mode === 'coach', bar = PL.mode !== 'bot';
   let prevArr = null; if (animate && n) { let pf = PL.start; for (const u of PL.moves.slice(0, -1)) pf = after(pf, u); prevArr = parseFen(pf); }
   const arr = parseFen(f), bg = PL.badge, mineAt = bg && arr[bg.sq] && ((arr[bg.sq] === arr[bg.sq].toUpperCase()) === (PL.side === 'w'));
-  setPos(f, { flip: PL.side === 'b', last: lastU ? [lastU.slice(0, 2), lastU.slice(2, 4)] : [], anim: prevArr ? animOf(prevArr, lastU) : null,
+  const ba = coach && PL.bestArrow && (PL.bestArrow.n === n || PL.bestArrow.n === n - 1) ? [[PL.bestArrow.u, 'g']] : [];
+  setPos(f, { arrows: ba, flip: PL.side === 'b', last: lastU ? [lastU.slice(0, 2), lastU.slice(2, 4)] : [], anim: prevArr ? animOf(prevArr, lastU) : null,
     badge: coach ? [bg && (bg.n === n || (bg.n === n - 1 && mineAt)) ? bg : null, PL.obadge && PL.obadge.n === n ? PL.obadge : null].filter(Boolean) : null });
   $('evalbar').style.display = bar ? '' : 'none';
   if (bar && PL.bar) setBar(PL.bar.r, PL.bar.turn); else setBar(null);
@@ -1341,22 +1351,23 @@ function renderPlay(animate) {
     else go(PL.origin === 'analyze' ? 'analyze' : 'drill');
   };
   if ($('pnext')) $('pnext').onclick = () => { toDrill(); session.i++; C = null; nextCard(); };
-  if ($('pundo')) $('pundo').onclick = () => { Engine.cancelAll(); stopClock(); PL.moves.splice(turn === PL.side ? -2 : -1); PL.badge = PL.obadge = PL.note = PL.onote = PL.over = PL.bar = PL.oppPend = null; PL.busy = false; renderPlay(); };
+  if ($('pundo')) $('pundo').onclick = () => { Engine.cancelAll(); stopClock(); PL.moves.splice(turn === PL.side ? -2 : -1); PL.bestArrow = PL.badge = PL.obadge = PL.note = PL.onote = PL.over = PL.bar = PL.oppPend = null; PL.busy = false; renderPlay(); };
   if ($('bslider')) $('bslider').oninput = e => { botLevel = +e.target.value; $('blv').textContent = botLevel; try { localStorage.setItem('mistakeDrills.botLevel', botLevel); } catch (x) {} };
   if ($('previewg')) $('previewg').onclick = () => {
     stopClock(); Engine.cancelAll(); RU.setFen(PL.start); const sans = RU.sanLine(PL.moves);
     const won = PL.over && /You won/.test(PL.over), lost = PL.over && /checkmated|You ran out/.test(PL.over), draw = PL.over && /draw/.test(PL.over);
     const res = won ? (PL.side === 'w' ? '1-0' : '0-1') : lost ? (PL.side === 'w' ? '0-1' : '1-0') : draw ? '1/2-1/2' : '*';
     const id = 100 + MYGAMES.reduce((a, g) => Math.max(a, g.id - 99), 0), who = coach ? 'coach' : 'bot';
-    const g = { id, title: 'vs ' + who + ' (level ' + (coach ? botElo : botLevel) + ')', opp: who + '-' + id, date: new Date().toISOString().slice(0, 10), result: res, tc: 180, me: PL.side, san: sans.join(' '), times: null };
-    MYGAMES.push(g); GAMES.push(g); try { localStorage.setItem('mistakeDrills.games', JSON.stringify(MYGAMES)); } catch (x) {}
+    const pre = (PL.evs || []).slice(0, PL.moves.length + 1);
+    const g = { pre, id, title: 'vs ' + who + ' (level ' + (coach ? botElo : botLevel) + ')', opp: who + '-' + id, date: new Date().toISOString().slice(0, 10), result: res, tc: 180, me: PL.side, san: sans.join(' '), times: null };
+    MYGAMES.push(g); GAMES.push(g); try { localStorage.setItem('mistakeDrills.games', JSON.stringify(MYGAMES.map(({ pre, ...x }) => x))); } catch (x) {}
     $('evalbar').style.display = ''; tab = 'games'; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === 'games')); PL.origin = 'reviewed'; openReview(g);
   };
   if ($('pside')) $('pside').onclick = () => { Engine.cancelAll(); startPlay(PL.start, PL.side === 'w' ? 'b' : 'w', 'home', null, PL.mode); };
   if (PL.over) return;
   if (myTurn) {
     PL.preLive = null;
-    if (bar) { const live = r => { if (!r || my !== token) return; PL.preLive = r; PL.bar = { r, turn }; setBar(r, turn);
+    { const live = r => { if (!r || my !== token) return; PL.preLive = r; (PL.evs = PL.evs || [])[n] = r; if (!bar) return; PL.bar = { r, turn }; setBar(r, turn);
       const o = PL.oppPend; if (coach && o && o.n === n && (r.depth >= 12 || r.mate != null)) { PL.oppPend = null;
         const c = o.pre ? rate(o.pre, r, o.u, f, false, { fenBefore: o.fen, prevTo: o.prevTo }) : inBook(f) ? 'book' : null; if (!c) return;
         PL.obadge = { n, sq: SQI(o.u.slice(2, 4)), txt: CLS[c][0], col: CLS[c][1] }; PL.onote = 'Coach played <b class="mv">' + esc(o.san) + '</b> ' + cbadge(c) + ' ' + CLS[c][2] + '.';
@@ -1382,9 +1393,10 @@ async function playerMove(uci, f, my) {
     if (tk !== token) return;
   }
   const c = rate(p0, post, uci, f2, false, { fenBefore: f, prevTo: idx > 0 ? PL.moves[idx - 1].slice(2, 4) : null }) || 'good';
-  botAdj(BOTD[c] || 0); PL.bar = { r: post, turn: turn2 };
+  botAdj(BOTD[c] || 0); PL.bar = { r: post, turn: turn2 }; if (post.depth >= 10) (PL.evs = PL.evs || [])[idx + 1] = post;
   if (PL.mode === 'coach') {
     PL.badge = { n: idx + 1, sq: SQI(uci.slice(2, 4)), txt: CLS[c][0], col: CLS[c][1] };
+    PL.bestArrow = p0 && p0.pv[0] && p0.pv[0] !== uci && !['best', 'book', 'great', 'brilliant'].includes(c) ? { n: idx + 1, u: p0.pv[0] } : null;
     const bad = ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(c), loss = p0 && post ? p0.score + post.score : 0;
     PL.note = '<b class="mv">' + esc(san) + '</b> ' + cbadge(c) + ' ' + (bad ? esc(explain(f2, post.pv, loss, post.mate > 0 ? post.mate : null)) + '. ' + whyText(f2, post.pv) + (p0 && p0.pv[0] && p0.pv[0] !== uci ? ' Best was <b class="mv">' + esc(sanAt(f, p0.pv[0])) + '</b>.' : '') : CLS[c][2] + '.') +
       (bookMoves.length && !bookMoves.includes(uci) ? ' <span style="color:#d9b88f">That leaves the opening book. Book move' + (bookMoves.length > 1 ? 's' : '') + ' here: <b class="mv">' + esc(bookMoves.slice(0, 3).map(u => legalNow[u]).join(', ')) + '</b>.</span>' : '');
