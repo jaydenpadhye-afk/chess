@@ -45,10 +45,6 @@ main{max-width:1080px;margin:0 auto;padding:12px;display:grid;gap:14px;align-ite
   .boardbox{flex:none;width:100%}
   .under{max-width:none}
   main{padding:8px}
-  .swrow{display:flex;align-items:center;gap:10px;background:var(--bg2);border-radius:8px;padding:10px 12px;cursor:pointer}
-.sw{width:46px;height:26px;border-radius:99px;background:var(--panel2);position:relative;flex:0 0 auto;transition:background .2s}
-.sw::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .2s}
-.sw.on{background:var(--green)}.sw.on::after{transform:translateX(20px)}
 .foot{margin-top:4px}
 }
 .boardbox{position:relative;flex:1;aspect-ratio:1;border-radius:5px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 6px 20px #0007}
@@ -93,7 +89,16 @@ main{max-width:1080px;margin:0 auto;padding:12px;display:grid;gap:14px;align-ite
 .btn[disabled]{opacity:.4;pointer-events:none}
 .grow{flex:1}
 .mut{color:var(--mut);font-size:13.5px}
+.swrow{display:flex;align-items:center;gap:10px;background:var(--bg2);border-radius:8px;padding:10px 12px;cursor:pointer}
+.sw{width:46px;height:26px;border-radius:99px;background:var(--panel2);position:relative;flex:0 0 auto;transition:background .2s}
+.sw::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .2s}
+.sw.on{background:var(--green)}.sw.on::after{transform:translateX(20px)}
 .chips{display:flex;gap:6px}
+#panel .plist{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;max-height:52vh;overflow:auto;padding-right:2px}
+.opick{display:flex;align-items:center;gap:10px;text-align:left;background:var(--bg2);border-radius:8px;padding:9px 12px;color:var(--ink);border:2px solid transparent}
+.opick.on{border-color:var(--green)}
+.opick .ck{width:22px;height:22px;border-radius:6px;background:var(--bg);display:grid;place-items:center;font-weight:900;color:var(--green);flex:0 0 auto}
+.opick .mut{font-size:13px}
 .chips button{flex:1;min-height:38px;border-radius:8px;background:var(--bg2);font-weight:700;color:var(--mut)}
 .chips button.on{background:var(--ink);color:#222}
 .prog{height:5px;background:var(--bg2);border-radius:9px;overflow:hidden}
@@ -528,7 +533,11 @@ const Engine = (() => {
     for (const j of q) j.stale = true;
     if (cur) { cur.stale = true; if (mode === 'sf') w.postMessage('stop'); }
   }
-  return { analyse, cancelAll, mode: () => mode };
+  function cancelTag(t) {
+    for (const j of q) if (j.tag === t) j.stale = true;
+    if (cur && cur.tag === t && !cur.stale) { cur.stale = true; if (mode === 'sf') w.postMessage('stop'); }
+  }
+  return { analyse, cancelAll, cancelTag, mode: () => mode };
 })();
 function evalText(r, whiteView) {          // r.score is from the side to move
   if (!r) return '';
@@ -557,6 +566,7 @@ function setPos(fen, o = {}) {
   G.pick = null; G.sel = null; G.hint = o.hint || []; G.marks = o.marks || {}; G.badge = o.badge || null; G.arrows = o.arrows || [];
   if (o.anim && o.anim.length && !o.silent) { try { const [fr, to] = o.anim[0]; moveSound(o.prevArr || prevArr, SQN(fr) + SQN(to), fen); } catch (e) {} }
   draw(o.anim);
+  if (view === 'book' && typeof BK !== 'undefined' && BK && !BK.try) bkBar(fen);
 }
 function after(fen, uci) { RU.setFen(fen); if (!RU.play(uci)) return null; return RU.fen(); }
 function moveSound(arr, uci, fenAfter) {
@@ -823,7 +833,7 @@ function renderHome() {
   view = 'home'; session = null; G.interactive = false; showBoard(true);
   setPos(STARTFEN, { flip: false }); setBar(null); $('turnline').textContent = '';
   panel.innerHTML = '<button class="btn go big" id="start">Start drilling</button><button class="btn big" id="coach">Play coach</button><button class="btn big" id="bot">Play bot</button><button class="btn big" id="bookb">Find the book move</button>';
-  $('bookb').onclick = () => { BK = null; startBook('follow'); };
+  $('bookb').onclick = () => { BK = null; pickOpenings(); };
   $('start').onclick = () => {
     const ready = dueList(), rest = POS.map(p => p.id).filter(id => !ready.includes(id)).sort((a, b) => rec(a).d - rec(b).d);
     const fresh = ready.filter(isNew), own = shuffle(fresh.filter(id => !BYID[id].gen)), gen = shuffle(fresh.filter(id => BYID[id].gen));
@@ -1558,24 +1568,86 @@ const bookMovesAt = fen => { RU.setFen(fen); return RU.legalList().filter(m => i
 function startBook(mode) {
   if (BK) BK.try = null;
   tab = 'book'; view = 'book'; stopClock(); Engine.cancelAll(); document.querySelectorAll('#tabs button').forEach(b => b.classList.remove('on'));
-  showBoard(true); $('evalbar').style.display = 'none'; scrollTo(0, 0);
+  showBoard(true); $('evalbar').style.display = ''; setBar(null); scrollTo(0, 0);
   BK = { mode: mode || (BK && BK.mode) || 'follow', found: BK ? BK.found : 0, rounds: BK ? BK.rounds : 0 };
   bookRound();
+}
+function progText() {
+  const mine = pickedLines(), done = mine.filter(i => BDECK.p && BDECK.p[i] && BDECK.p[i].done).length;
+  let t = 'Your 7 openings: ' + done + ' of ' + mine.length + ' lines mastered';
+  if (BK.idx != null) { const P = lprog(BK.idx);
+    t += P.done ? ' · this line: mastered ✓' : ' · this line: learning as ' + (P.c === 'w' ? 'White' : 'Black') + ', from move ' + moveNo(P.s) + (P.c === 'w' ? ' (Black comes after)' : ' (White done ✓)'); }
+  return t;
 }
 function bkPanel(msg, cls, extra) {
   const follow = BK.mode === 'follow';
   panel.innerHTML = '<div class="row"><button class="btn" id="bback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>' + (follow ? 'Find the book move' : 'Punish the non-book move') + '</b></div>' +
     '<div class="chips"><button id="bm1" class="' + (follow ? 'on' : '') + '">Find the book move</button><button id="bm2" class="' + (follow ? '' : 'on') + '">Punish the non-book move</button></div>' +
     '<div style="font-weight:800;font-size:17px">' + esc(BK.fen && BK.fen !== STARTFEN ? openingName(BK.fen) : '') + '</div>' +
-    (follow ? '<div class="swrow" id="btry"><span class="sw"></span><b>Try my own line</b></div>' : '') +
+    (follow && BK.ready ? '<div class="swrow" id="btry"><span class="sw"></span><b>Try my own line</b></div>' : '') +
     '<div class="verdict ' + (cls || 'info') + '"><span class="ic">' + (cls === 'ok' ? '✓' : cls === 'bad' ? '✕' : '≡') + '</span><span>' + msg + '</span></div>' + (extra || '') +
     '<div class="row"><button class="btn" id="bshow">Show me</button><button class="btn go grow" id="bnext">Next opening</button></div>' +
-    (follow ? '<div class="mut">Your set: ' + deckActive().length + ' lines · ' + Object.values(BDECK.s).filter(x => x >= NEED).length + ' learned' + (BK.idx != null ? ' · this line ' + (BDECK.s[BK.idx] || 0) + '/' + NEED + ' clean runs' : '') + '</div>' : '<div class="mut">Book moves found this session: ' + BK.found + '</div>');
+    '<button class="btn" id="bpick">Change my 7 openings</button>' +
+    (follow ? '<div class="mut">' + progText() + '</div>' : '<div class="mut">Book moves found this session: ' + BK.found + '</div>');
   $('bback').onclick = () => { $('evalbar').style.display = ''; go('drill'); };
   $('bm1').onclick = () => startBook('follow'); $('bm2').onclick = () => startBook('punish');
   $('bnext').onclick = () => { Engine.cancelAll(); bookRound(); };
+  $('bpick').onclick = () => { const m = BK.mode; BK = null; pickOpenings(m); };
   $('bshow').onclick = () => { if (BK.answer) { G.arrows = [[BK.answer, 'g']]; draw(); BK.shown = true; } };
   if ($('btry')) $('btry').onclick = () => { BK.try = { fen: BK.fen, ply: BK.ply, onLine: BK.onLine, last: G.last.map(SQN), flip: G.flip }; tryTurn(); };
+}
+/* the eval bar in Find the book move: re-thinks each time the board changes */
+let BKBAR = 0;
+function bkBar(fen) {
+  const k = ++BKBAR, turn = fen.split(' ')[1]; Engine.cancelTag('bkbar');
+  const show = r => { if (r && k === BKBAR && view === 'book' && BK && !BK.try) setBar(r, turn); };
+  Engine.analyse(fen, 2500, show, { tag: 'bkbar' }).then(show);
+}
+/* before playing: pick the 7 openings to shuffle */
+const PICK_N = 7;
+function openingGroups() {
+  const m = new Map();
+  BOOKLINES.forEach((L, i) => { if (!m.has(L[0])) m.set(L[0], { name: L[0], sides: new Set(), n: 0 }); const g = m.get(L[0]); g.sides.add(L[2]); g.n++; });
+  return [...m.values()];
+}
+function pickOpenings(mode) {
+  tab = 'book'; view = 'pick'; token++; Engine.cancelAll(); G.interactive = false; scrollTo(0, 0);
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.remove('on'));
+  showBoard(false);
+  const groups = openingGroups(); let chosen = (BDECK.pick || []).filter(n => groups.some(g => g.name === n)).slice(0, PICK_N), q = '';
+  const sideTxt = g => g.sides.size > 1 ? 'White & Black' : g.sides.has('w') ? 'as White' : 'as Black';
+  const render = () => {
+    const list = groups.filter(g => !q || g.name.toLowerCase().includes(q));
+    $('plist').innerHTML = list.map(g => { const on = chosen.includes(g.name);
+      return '<button class="opick' + (on ? ' on' : '') + '" data-n="' + esc(g.name) + '"><span class="ck">' + (on ? '✓' : '') + '</span><span class="grow"><b>' + esc(g.name) + '</b><br><span class="mut">' + g.n + (g.n > 1 ? ' lines' : ' line') + '</span></span></button>'; }).join('') || '<div class="mut">No opening matches that.</div>';
+    $('pcount').textContent = chosen.length + ' of ' + PICK_N + ' picked';
+    $('pgo').disabled = chosen.length !== PICK_N;
+    $('pgo').textContent = chosen.length === PICK_N ? 'Start' : 'Pick ' + (PICK_N - chosen.length) + ' more';
+    $('plist').querySelectorAll('.opick').forEach(b => b.onclick = () => {
+      const n = b.dataset.n;
+      if (chosen.includes(n)) chosen = chosen.filter(x => x !== n);
+      else if (chosen.length < PICK_N) chosen.push(n);
+      else { $('pcount').textContent = 'You already have ' + PICK_N + '. Untick one first.'; return; }
+      render();
+    });
+  };
+  panel.innerHTML = '<div class="row"><button class="btn" id="pback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>Choose your 7 openings</b></div>' +
+    '<div class="mut">These get shuffled. Each line starts a few moves from the end and moves one move earlier every time you play it cleanly, first as White, then as Black. Most common openings are at the top.</div>' +
+    '<input id="pq" type="search" placeholder="Search openings" autocomplete="off" style="min-height:42px">' +
+    '<div class="row"><span id="pcount" class="grow" style="font-weight:700"></span><button class="btn" id="pauto">Pick for me</button><button class="btn" id="pclear">Clear</button></div>' +
+    '<div id="plist" class="plist"></div>' +
+    '<button class="btn go big" id="pgo">Start</button>';
+  $('pback').onclick = () => { $('evalbar').style.display = ''; go('drill'); };
+  $('pq').oninput = e => { q = e.target.value.trim().toLowerCase(); render(); };
+  $('pauto').onclick = () => { for (const g of groups) { if (chosen.length >= PICK_N) break; if (!chosen.includes(g.name)) chosen.push(g.name); } render(); };
+  $('pclear').onclick = () => { chosen = []; render(); };
+  $('pgo').onclick = () => {
+    if (chosen.length !== PICK_N) return;
+    const same = BDECK.pick && BDECK.pick.length === chosen.length && chosen.every(n => BDECK.pick.includes(n));
+    BDECK.pick = chosen.slice(); if (!same) BDECK.bag = null; saveDeck();
+    startBook(mode || 'follow');
+  };
+  render();
 }
 /* try my own line: play any move, the engine answers with its best reply so you can see why it fails */
 function tryPanel(msg, cls, extra) {
@@ -1584,7 +1656,7 @@ function tryPanel(msg, cls, extra) {
     '<div style="font-weight:800;font-size:17px">' + esc(openingName(BK.fen)) + '</div>' +
     (msg ? '<div class="verdict ' + (cls || 'info') + '"><span class="ic">' + (cls === 'ok' ? '✓' : cls === 'bad' ? '✕' : '?') + '</span><span>' + msg + '</span></div>' : '') + (extra || '');
   $('bback').onclick = () => { BK.try = null; $('evalbar').style.display = ''; go('drill'); };
-  $('btry').onclick = () => { const t = BK.try; BK.try = null; token++; Engine.cancelAll(); $('evalbar').style.display = 'none'; setBar(null);
+  $('btry').onclick = () => { const t = BK.try; BK.try = null; token++; Engine.cancelAll(); setBar(null);
     BK.fen = t.fen; BK.ply = t.ply; BK.onLine = t.onLine; setPos(BK.fen, { flip: t.flip, last: t.last }); bookUserTurn(token); };
 }
 function tryTurn(note) {
@@ -1618,43 +1690,65 @@ function tryTurn(note) {
 const SET_SIZE = 8, NEED = 3;
 let BDECK = { s: {}, next: 0 }; try { BDECK = JSON.parse(localStorage.getItem('mistakeDrills.bookDeck')) || BDECK; } catch (e) {}
 const saveDeck = () => { try { localStorage.setItem('mistakeDrills.bookDeck', JSON.stringify(BDECK)); } catch (e) {} };
-function deckActive() {
-  const act = []; for (let i = 0; i < BOOKLINES.length && act.length < SET_SIZE; i++) if ((BDECK.s[i] || 0) < NEED) act.push(i);
-  return act;
+/* step-by-step learning: each line starts deep (you play only the last few moves); every clean run starts it one move earlier.
+   Once you can play it from move 1 as White, it switches to Black and does the same. Both done = mastered. */
+const lineLen = i => BOOKLINES[i][3].split(' ').length;
+const minStart = c => c === 'w' ? 0 : 1;
+function startFor(i, c) { let st = Math.max(0, lineLen(i) - 6); if ((st % 2 === 0) !== (c === 'w')) st--; return Math.max(minStart(c), st); }
+function lprog(i) { const P = BDECK.p || (BDECK.p = {}); if (!P[i]) P[i] = { c: 'w', s: startFor(i, 'w') }; return P[i]; }
+const moveNo = st => Math.floor(st / 2) + 1;
+function pickedLines() {
+  if (BDECK.pick && BDECK.pick.length) return BOOKLINES.map((L, i) => i).filter(i => BDECK.pick.includes(BOOKLINES[i][0]));
+  return BOOKLINES.map((L, i) => i).slice(0, SET_SIZE);
 }
+function deckActive() { const mine = pickedLines(), left = mine.filter(i => !(BDECK.p && BDECK.p[i] && BDECK.p[i].done)); return left.length ? left : mine; }
 function deckPick() {
-  const act = deckActive(); if (!act.length) return Math.floor(Math.random() * BOOKLINES.length);
-  if (!BDECK.bag || !BDECK.bag.filter(i => act.includes(i)).length) { BDECK.bag = shuffle(act.slice()); if (BDECK.bag[0] === BDECK.last && BDECK.bag.length > 1) BDECK.bag.push(BDECK.bag.shift()); }
-  BDECK.bag = BDECK.bag.filter(i => act.includes(i)); const i = BDECK.bag.shift(); BDECK.last = i; saveDeck(); return i;
+  const act = deckActive(), names = [...new Set(act.map(i => BOOKLINES[i][0]))];
+  if (!BDECK.bag || !BDECK.bag.filter(n => names.includes(n)).length) { BDECK.bag = shuffle(names.slice()); if (BDECK.bag[0] === BDECK.last && BDECK.bag.length > 1) BDECK.bag.push(BDECK.bag.shift()); }
+  BDECK.bag = BDECK.bag.filter(n => names.includes(n)); const n = BDECK.bag.shift(); BDECK.last = n;
+  const opts = act.filter(i => BOOKLINES[i][0] === n); saveDeck();
+  return opts[Math.floor(Math.random() * opts.length)];
 }
 function deckDone(clean) {
   const i = BK.idx; if (i == null || BK.mode !== 'follow') return '';
-  const before = BDECK.s[i] || 0; BDECK.s[i] = clean ? before + 1 : 0; saveDeck();
-  const n = BDECK.s[i];
-  if (n >= NEED) { const nx = deckActive().slice(-1)[0], L = BOOKLINES[nx]; return ' Line learned! ' + (L ? 'New line added to your set: ' + esc(L[0]) + '.' : ''); }
-  return clean ? ' Clean run ' + n + ' of ' + NEED + ' for this line.' : ' Mistakes this time, so this line’s count starts over.';
+  const P = lprog(i); let msg;
+  if (P.done) msg = clean ? ' Still flawless.' : ' A slip on a line you’d mastered, so it goes back to practice as ' + (BK.side === 'w' ? 'White' : 'Black') + '.';
+  if (P.done && !clean) { P.done = false; P.c = BK.side; P.s = Math.min(startFor(i, P.c), minStart(P.c) + 4); }
+  else if (!P.done && clean) {
+    if (P.s <= minStart(P.c)) {
+      if (P.c === 'w') { P.c = 'b'; P.s = startFor(i, 'b'); msg = ' You can play this line as White from move 1! Next time you’ll learn it as Black, starting deep again.'; }
+      else { P.done = true; msg = ' Line mastered! You can play it from move 1 as both White and Black.'; }
+    } else { P.s = Math.max(minStart(P.c), P.s - 2); msg = ' Clean run! Next time you start one move earlier (move ' + moveNo(P.s) + ').'; }
+  } else if (!P.done) { const top = startFor(i, P.c); msg = P.s < top ? ' Some mistakes, so next time you start one move later again.' : ' Some mistakes, so next time you start from the same spot.'; P.s = Math.min(top, P.s + 2); }
+  saveDeck(); return msg;
 }
 async function bookRound() {
   if (BK) BK.try = null;
-  const my = ++token; G.interactive = false; BK.rounds++; BK.answer = null; BK.shown = false; BK.misses = 0; BK.clean = true;
+  const my = ++token; G.interactive = false; BK.ready = false; BK.rounds++; BK.answer = null; BK.shown = false; BK.misses = 0; BK.clean = true;
   BK.idx = deckPick(); const L = BOOKLINES[BK.idx], sans = L[3].split(' ');
   BK.side = L[2]; BK.name = L[0] + ': ' + L[1]; BK.lastName = ''; BK.line = []; BK.onLine = true;
   let f = STARTFEN; for (const s of sans) { RU.setFen(f); const m = RU.legalList().find(x => x.san.replace(/[+#]/g, '') === s.replace(/[+#]/g, '')); if (!m) break; BK.line.push(m.uci); f = after(f, m.uci); }
   let intro = BK.side === 'w' ? 4 : 5;
+  if (BK.mode === 'follow') { const P = lprog(BK.idx); BK.side = P.done ? (Math.random() < .5 ? 'w' : 'b') : P.c; intro = P.done ? minStart(BK.side) : P.s; }
   if (BK.mode === 'punish') { intro += 2 * Math.floor(Math.random() * 3); if ((intro % 2 === 0) === (BK.side === 'w')) intro--; }   // stop where the opponent is to move
-  intro = Math.max(1, Math.min(intro, BK.line.length - 1)); if (BK.mode === 'punish' && ((intro % 2 === 0) === (BK.side === 'w'))) intro--;
+  if (BK.mode === 'punish') intro = Math.max(1, Math.min(intro, BK.line.length - 1)); if (BK.mode === 'punish' && ((intro % 2 === 0) === (BK.side === 'w'))) intro--;
   BK.fen = STARTFEN; BK.ply = 0; setPos(STARTFEN, { flip: BK.side === 'b' }); $('turnline').textContent = '';
   bkPanel('Watch the first moves…');
   for (let i = 0; i < intro; i++) {
-    await sleep(i ? 450 : 300); if (my !== token) return;
+    await sleep(i ? Math.min(450, Math.max(220, 4500 / intro)) : 300); if (my !== token) return;
     const u = BK.line[i], a = G.arr.slice(); BK.fen = after(BK.fen, u); BK.ply++;
     setPos(BK.fen, { flip: BK.side === 'b', last: [u.slice(0, 2), u.slice(2, 4)], anim: animOf(a, u) });
   }
   if (BK.mode === 'follow') bookUserTurn(my); else bookDeviate(my);
 }
 function bookUserTurn(my) {
+  if (BK.fen.split(' ')[1] !== BK.side && BK.onLine && BK.ply < BK.line.length) {
+    const u = BK.line[BK.ply]; BK.fen = after(BK.fen, u); BK.ply++;
+    setPos(BK.fen, { flip: BK.side === 'b', last: [u.slice(0, 2), u.slice(2, 4)] });
+  }
+  BK.ready = true;
   const bm = bookMovesAt(BK.fen);
-  if (!bm.length || BK.ply >= BK.line.length) { G.interactive = false; bkPanel('End of the line. Well played!' + deckDone(BK.clean), 'ok'); $('bshow').disabled = true; return; }
+  if (!bm.length || BK.ply >= BK.line.length) { G.interactive = false; bkPanel('End of the line.' + (BK.clean ? ' Well played!' : '') + deckDone(BK.clean), 'ok'); $('bshow').disabled = true; return; }
   const lineU = BK.onLine ? BK.line[BK.ply] : null; BK.answer = lineU && bm.some(m => m.uci === lineU) ? lineU : bm[0].uci; BK.misses = 0;
   bkPanel('Your move. Play the book move.'); $('turnline').textContent = (BK.side === 'w' ? 'White' : 'Black') + ' to move';
   setPos(BK.fen, { flip: BK.side === 'b', last: G.last.map(SQN) }); G.interactive = true;
@@ -1674,7 +1768,7 @@ function bookUserTurn(my) {
     setPos(BK.fen, { flip: BK.side === 'b', last: [uci.slice(0, 2), uci.slice(2, 4)], anim: animOf(a, uci), badge: { sq: to, txt: CLS.book[0], col: CLS.book[1] } });
     bkPanel('<span class="mv">' + esc(san) + '</span> is book.', 'ok');
     await sleep(650); if (my !== token) return;
-    if (BK.ply >= BK.line.length) { bkPanel('End of the line. Well played!' + deckDone(BK.clean), 'ok'); $('bshow').disabled = true; return; }
+    if (BK.ply >= BK.line.length) { bkPanel('End of the line.' + (BK.clean ? ' Well played!' : '') + deckDone(BK.clean), 'ok'); $('bshow').disabled = true; return; }
     const r = BK.line[BK.ply];
     if (r !== BK.line[BK.ply]) BK.onLine = false;
     const a2 = G.arr.slice(); BK.fen = after(BK.fen, r); BK.ply++;
@@ -1684,7 +1778,7 @@ function bookUserTurn(my) {
 }
 async function bookDeviate(my) {          // the opponent leaves the book with a weaker move; find the punishment
   bkPanel('<span class="spin"></span> Your opponent is about to leave the book…'); $('bshow').disabled = true;
-  const r = await Engine.analyse(BK.fen, 900, null, { multipv: 8 }); if (my !== token) return;
+  Engine.cancelTag('bkbar'); const r = await Engine.analyse(BK.fen, 900, null, { multipv: 8 }); if (my !== token) return;
   const lines = r && r.multi ? Object.values(r.multi).filter(x => x.depth >= (r.depth || 0) - 2) : [];
   const best = lines.length ? Math.max(...lines.map(x => x.score)) : 0;
   let cand = lines.filter(x => !inBook(after(BK.fen, x.pv[0])) && winp(best) - winp(x.score) >= 6 && winp(best) - winp(x.score) <= 30);
@@ -1695,7 +1789,7 @@ async function bookDeviate(my) {          // the opponent leaves the book with a
   setPos(BK.fen, { flip: BK.side === 'b', last: [u.slice(0, 2), u.slice(2, 4)], anim: animOf(a, u) });
   bkPanel('<span class="mv">' + esc(osan) + '</span> is not a book move. Punish it.'); $('bshow').disabled = true;
   $('turnline').textContent = (BK.side === 'w' ? 'White' : 'Black') + ' to move';
-  const P = Engine.analyse(BK.fen, 1500, null, { multipv: 4 }); P.then(x => { if (my === token && x && x.pv[0]) { BK.answer = x.pv[0]; if ($('bshow')) $('bshow').disabled = false; } });
+  Engine.cancelTag('bkbar'); const P = Engine.analyse(BK.fen, 1500, null, { multipv: 4 }); P.then(x => { if (my === token && x && x.pv[0]) { BK.answer = x.pv[0]; if ($('bshow')) $('bshow').disabled = false; } });
   G.interactive = true;
   G.onMove = async uci => {
     G.interactive = false; const f0 = BK.fen, a0 = G.arr.slice(), san = G.legal[uci], to = SQI(uci.slice(2, 4)), f2 = after(f0, uci);
@@ -1715,6 +1809,7 @@ async function bookDeviate(my) {          // the opponent leaves the book with a
   };
 }
 
+if (new URLSearchParams(location.search).get('t')) window.__bk = () => ({ BK, BDECK });
 go('drill');
 }
 </script>
