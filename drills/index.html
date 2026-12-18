@@ -306,6 +306,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--cy)!impo
 .wbar{height:8px;border-radius:9px;background:#16222e;overflow:hidden}.wbar i{display:block;height:100%;border-radius:9px;transition:width .5s}
 .wrow b{font-family:ui-monospace,Menlo,monospace;text-align:right}
 .pzwhy{font-size:12.5px;color:var(--cy);background:#38c8f514;border:1px solid #38c8f540;border-radius:10px;padding:6px 10px}
+body.athome .evalbar{display:none!important}
 
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -2260,6 +2261,7 @@ function fxInit() {
   /* panel entrance + board scan when the screen changes; numbers count up */
   let lastView = null;
   new MutationObserver(() => {
+    document.body.classList.toggle('athome', view === 'home' || view === 'puzhome');
     if (view !== lastView) { lastView = view; if (FXOK) { panel.classList.remove('enter'); void panel.offsetWidth; panel.classList.add('enter'); const bb2 = $('boardbox'); bb2.classList.remove('scan'); void bb2.offsetWidth; bb2.classList.add('scan'); } }
     if (FXOK) panel.querySelectorAll('.hud b:not([data-c]),.pzstats b:not([data-c]),.rushend b:not([data-c])').forEach(el => { el.dataset.c = 1; const to = +el.textContent; if (!Number.isFinite(to) || to < 2) return; const t0 = performance.now();
       const step = t => { const k = Math.min(1, (t - t0) / 450), e = 1 - Math.pow(1 - k, 3); el.textContent = Math.round(to * e); if (k < 1 && el.isConnected) requestAnimationFrame(step); }; el.textContent = 0; requestAnimationFrame(step); });
