@@ -1,0 +1,24 @@
+/* Offline helper: keeps a copy of both apps and the Stockfish engine on the device.
+   Pages load from the saved copy right away; when online, a fresh copy is fetched in the background for next time. */
+const CACHE = 'chess-offline-v1';
+const FILES = ['./', './index.html', './openings/', './openings/index.html', './drills/', './drills/index.html',
+  './drills/stockfish-19-lite-single.js', './drills/stockfish-19-lite-single.wasm', './drills/stockfish-license.txt',
+  './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all(FILES.map(f => c.add(new Request(f, { cache: 'reload' })).catch(() => {})))).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', e => {
+  const r = e.request; if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
+  e.respondWith(caches.open(CACHE).then(async c => {
+    const hit = await c.match(r, { ignoreSearch: true });
+    const net = fetch(r).then(res => { if (res && res.ok) c.put(r, res.clone()); return res; }).catch(() => null);
+    if (hit) { e.waitUntil(net); return hit; }
+    const res = await net; if (res) return res;
+    let page = null;
+    if (r.mode === 'navigate') { const p = new URL(r.url).pathname; page = await c.match(p.endsWith('/') ? p + 'index.html' : p + '/index.html') || await c.match('./index.html'); }
+    return page || new Response('Offline and not saved yet. Open this page once while online.', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+  }));
+});
