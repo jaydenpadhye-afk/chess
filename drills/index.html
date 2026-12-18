@@ -261,6 +261,35 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--cy)!impo
 .foot{color:#5f7385}.foot a{color:#7f95a8}
 ::selection{background:#38c8f555}
 .evalbar.off b,.evalbar.off i{background:#131d28}.evalbar.off{box-shadow:0 0 0 1px #24364a}
+/* opening library */
+.ptraybox{background:#0b131cf5;border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:grid;gap:8px;position:sticky;top:96px;z-index:5;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+#pcount b{font:800 18px ui-monospace,Menlo,monospace;color:var(--green2)}
+.pmeter{height:4px;border-radius:9px;background:#16222e;overflow:hidden}.pmeter i{display:block;height:100%;background:linear-gradient(90deg,var(--green),var(--cy));box-shadow:0 0 10px var(--cy);transition:width .3s cubic-bezier(.2,.8,.2,1)}
+.ptray{display:flex;flex-wrap:wrap;gap:6px;max-height:92px;overflow:auto}
+.tchip{font-size:12.5px;padding:5px 10px;border-radius:99px;background:#4ade801a;border:1px solid #4ade8066;color:var(--ink);animation:pop .2s}
+.tchip b{font-weight:800}.tchip span{opacity:.6;margin-left:2px}.tchip:hover{border-color:var(--bad);background:#e0463c22}
+.oplib{display:grid;gap:8px}
+.famhead{display:flex;align-items:baseline;gap:10px;margin-top:10px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.famhead b{font-size:15px;font-weight:800;letter-spacing:.3px}.famhead span{font:12px ui-monospace,Menlo,monospace;color:var(--cy)}
+.opgrid{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));align-items:start}
+.opc{background:#0d161fcc;border:1px solid var(--line);border-radius:14px;overflow:hidden;transition:border-color .2s,box-shadow .2s}
+.opc:hover{border-color:#38c8f577}.opc.open{border-color:#38c8f5aa;box-shadow:0 0 22px #38c8f522}.opc.has{border-color:#4ade8099}
+.oph{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px}
+.oph .grow,.oline .grow{display:flex;flex-direction:column;gap:2px;flex:1}
+.oph b{font-size:15px;font-weight:800}
+.mvs{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:#9fc4d8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta{font-size:12px;color:var(--mut)}.meta em{font-style:normal;color:var(--green2);font-weight:700}
+.chev{font-size:22px;color:var(--mut);transition:transform .2s}.opc.open .chev{transform:rotate(90deg);color:var(--cy)}
+.mini{display:grid;grid-template-columns:repeat(8,1fr);width:88px;height:88px;border-radius:6px;overflow:hidden;flex:0 0 auto;box-shadow:0 0 0 1px #38c8f544}
+.mini i{display:block;position:relative}.mini i.l{background:var(--lt)}.mini i.d{background:var(--dk)}.mini svg{position:absolute;inset:0;width:100%;height:100%}
+.opl{display:grid;gap:6px;padding:0 10px 10px;animation:rise .25s}
+.oline{display:flex;align-items:center;gap:10px;text-align:left;width:100%;padding:8px 10px;border-radius:10px;background:#111c27;border:1px solid transparent;transition:all .15s}
+.oline:hover{border-color:#38c8f577;transform:translateX(2px)}.oline.on{border-color:var(--green);background:#4ade8014}
+.oline .ck{width:22px;height:22px;border-radius:6px;background:#070b11;border:1px solid var(--line);display:grid;place-items:center;font-weight:900;color:var(--green);flex:0 0 auto}
+.oline.on .ck{background:var(--green);color:#03200e;border-color:var(--green)}
+.oline b{font-size:13.5px}.pg{font-size:11.5px;color:var(--mut)}.pg.done{color:var(--green2)}
+.pstart{position:sticky;bottom:10px;z-index:5}
+@media(max-width:879px){.ptraybox{top:88px}}
 
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -1868,43 +1897,85 @@ function bkBar(fen) {
 }
 /* before playing: pick the openings to shuffle */
 const PICK_MAX = 10;
+/* opening library: grouped into families by the first moves, one expandable card per opening with a small board */
+const FAMS = [['open', 'Open games', '1.e4 e5'], ['sic', 'Sicilian', '1.e4 c5'], ['e4x', 'Other replies to 1.e4', 'French, Caro-Kann…'], ['d4d5', 'Queen’s pawn', '1.d4 d5'], ['ind', 'Indian defenses', '1.d4 Nf6'], ['d4x', 'Other replies to 1.d4', 'Dutch, Benoni…'], ['flank', 'Flank openings', '1.c4, 1.Nf3 and others']];
+const famOf = mv => mv.startsWith('e4 e5') ? 'open' : mv.startsWith('e4 c5') ? 'sic' : mv.startsWith('e4') ? 'e4x' : mv.startsWith('d4 d5') ? 'd4d5' : mv.startsWith('d4 Nf6') ? 'ind' : mv.startsWith('d4') ? 'd4x' : 'flank';
+const numMoves = (sans, from) => sans.map((m, k) => { const n = k + (from || 0); return (n % 2 === 0 ? (n / 2 + 1) + '.' : k === 0 ? (Math.floor(n / 2) + 1) + '…' : '') + m; }).join(' ');
+let OPLIB = null;
+function opLib() {
+  if (OPLIB) return OPLIB; const m = new Map();
+  BOOKLINES.forEach((L, i) => { if (!m.has(L[0])) m.set(L[0], { name: L[0], lines: [], rank: i }); m.get(L[0]).lines.push(i); });
+  OPLIB = [...m.values()].map(o => {
+    const all = o.lines.map(i => BOOKLINES[i][3].split(' ')); let k = 0;
+    while (all.every(a => a[k] && a[k] === all[0][k])) k++;
+    if (o.lines.length === 1) k = Math.min(6, all[0].length); k = Math.max(2, Math.min(k, 10));
+    const pre = all[0].slice(0, k); let f = STARTFEN;
+    for (const san of pre) { RU.setFen(f); const mv = RU.legalList().find(x => x.san.replace(/[+#]/g, '') === san.replace(/[+#]/g, '')); if (!mv) break; f = after(f, mv.uci); }
+    return Object.assign(o, { fam: famOf(BOOKLINES[o.lines[0]][3]), pre, k, fen: f, key: (o.name + ' ' + o.lines.map(i => BOOKLINES[i][1]).join(' ') + ' ' + pre.join(' ')).toLowerCase() });
+  });
+  return OPLIB;
+}
+function miniBoard(fen) {
+  const a = parseFen(fen); let h = '<span class="mini">';
+  for (let r = 7; r >= 0; r--) for (let c = 0; c < 8; c++) { const pc = a[r * 8 + c]; h += '<i class="' + ((r + c) % 2 ? 'l' : 'd') + '">' + (pc ? pieceSVG(pc) : '') + '</i>'; }
+  return h + '</span>';
+}
 function pickOpenings(mode) {
   tab = 'book'; view = 'pick'; token++; Engine.cancelAll(); G.interactive = false; scrollTo(0, 0);
   document.querySelectorAll('#tabs button').forEach(b => b.classList.remove('on'));
   showBoard(false);
-  let chosen = (BDECK.lines || []).filter(i => BOOKLINES[i]).slice(0, PICK_MAX), q = '';
-  const names = [...new Set(BOOKLINES.map(L => L[0]))];
+  const lib = opLib(); let chosen = (BDECK.lines || []).filter(i => BOOKLINES[i]).slice(0, PICK_MAX), q = '', fam = 'all', open = new Set(), note = '';
+  const P = i => BDECK.p && BDECK.p[i];
+  const progTxt = i => { const x = P(i); return !x ? '' : x.done ? '<span class="pg done">Mastered ✓</span>' : '<span class="pg">' + (x.c === 'w' ? 'White' : 'Black') + ' · from move ' + moveNo(x.s) + '</span>'; };
+  const toggle = i => {
+    note = '';
+    if (chosen.includes(i)) chosen = chosen.filter(x => x !== i);
+    else if (chosen.length < PICK_MAX) chosen.push(i);
+    else note = 'That’s the max of ' + PICK_MAX + '. Remove one first.';
+    render();
+  };
   const render = () => {
-    let html = '';
-    for (const n of names) {
-      const idx = BOOKLINES.map((L, i) => i).filter(i => BOOKLINES[i][0] === n && (!q || (n + ' ' + BOOKLINES[i][1]).toLowerCase().includes(q)));
-      if (!idx.length) continue;
-      html += '<div class="phead">' + esc(n) + '</div>' + idx.map(i => { const on = chosen.includes(i), P = BDECK.p && BDECK.p[i];
-        return '<button class="opick' + (on ? ' on' : '') + '" data-i="' + i + '"><span class="ck">' + (on ? '✓' : '') + '</span><span class="grow"><b>' + esc(BOOKLINES[i][1]) + '</b>' +
-          (P ? '<br><span class="mut">' + (P.done ? 'Mastered ✓' : 'Learning as ' + (P.c === 'w' ? 'White' : 'Black') + ', from move ' + moveNo(P.s)) + '</span>' : '') + '</span></button>'; }).join('');
-    }
-    $('plist').innerHTML = html || '<div class="mut">No line matches that.</div>';
-    $('pcount').textContent = chosen.length + ' of up to ' + PICK_MAX + ' picked';
+    // tray of picked lines
+    $('ptray').innerHTML = chosen.length ? chosen.map(i => '<button class="tchip" data-i="' + i + '" title="Remove"><b>' + esc(BOOKLINES[i][0]) + '</b> ' + esc(BOOKLINES[i][1].replace(' (Main Line)', '')) + ' <span>×</span></button>').join('') : '<span class="mut">Nothing picked yet. Open an opening below and tick the lines you want.</span>';
+    $('pcount').innerHTML = '<b>' + chosen.length + '</b> / ' + PICK_MAX + ' picked' + (note ? ' · <span style="color:var(--warn)">' + note + '</span>' : '');
+    $('pmeter').style.width = (100 * chosen.length / PICK_MAX) + '%';
     $('pgo').disabled = !chosen.length;
     $('pgo').textContent = chosen.length ? 'Start with ' + chosen.length + (chosen.length > 1 ? ' lines' : ' line') : 'Pick at least 1 line';
-    $('plist').querySelectorAll('.opick').forEach(b => b.onclick = () => {
-      const i = +b.dataset.i;
-      if (chosen.includes(i)) chosen = chosen.filter(x => x !== i);
-      else if (chosen.length < PICK_MAX) chosen.push(i);
-      else { $('pcount').textContent = 'That’s the max of ' + PICK_MAX + '. Untick one first.'; return; }
-      render();
-    });
+    // family filter
+    $('pfam').innerHTML = [['all', 'All', '']].concat(FAMS).map(f => { const n = f[0] === 'all' ? lib.length : lib.filter(o => o.fam === f[0]).length; return '<button class="' + (fam === f[0] ? 'on' : '') + '" data-f="' + f[0] + '">' + f[1] + ' <small>' + n + '</small></button>'; }).join('');
+    // opening cards
+    const words = q.split(/\s+/).filter(Boolean), match = o => words.every(w => o.key.includes(w));
+    let html = '', shown = 0;
+    for (const F of FAMS) {
+      if (fam !== 'all' && fam !== F[0]) continue;
+      const ops = lib.filter(o => o.fam === F[0] && (!q || match(o))); if (!ops.length) continue;
+      html += '<div class="famhead"><b>' + F[1] + '</b><span>' + F[2] + '</span></div><div class="opgrid">';
+      for (const o of ops) {
+        shown++; const nSel = o.lines.filter(i => chosen.includes(i)).length, nDone = o.lines.filter(i => P(i) && P(i).done).length, isOpen = open.has(o.name) || (q && ops.length <= 3);
+        html += '<div class="opc' + (isOpen ? ' open' : '') + (nSel ? ' has' : '') + '"><button class="oph" data-o="' + esc(o.name) + '">' + miniBoard(o.fen) +
+          '<span class="grow"><b>' + esc(o.name) + '</b><span class="mvs">' + esc(numMoves(o.pre)) + '</span><span class="meta">' + o.lines.length + (o.lines.length > 1 ? ' lines' : ' line') + (nSel ? ' · <em>' + nSel + ' picked</em>' : '') + (nDone ? ' · ' + nDone + ' mastered' : '') + '</span></span><span class="chev">›</span></button>';
+        if (isOpen) html += '<div class="opl">' + o.lines.map(i => { const on = chosen.includes(i), rest = BOOKLINES[i][3].split(' ').slice(o.k);
+          return '<button class="oline' + (on ? ' on' : '') + '" data-i="' + i + '"><span class="ck">' + (on ? '✓' : '') + '</span><span class="grow"><b>' + esc(BOOKLINES[i][1]) + '</b>' + (rest.length ? '<span class="mvs">' + esc(numMoves(rest.slice(0, 8), o.k)) + (rest.length > 8 ? ' …' : '') + '</span>' : '') + progTxt(i) + '</span></button>'; }).join('') + '</div>';
+        html += '</div>';
+      }
+      html += '</div>';
+    }
+    $('plist').innerHTML = html || '<div class="mut">Nothing matches “' + esc(q) + '”. Try a name like “Sicilian” or a move like “e4 c5”.</div>';
+    panel.querySelectorAll('.tchip').forEach(b => b.onclick = () => toggle(+b.dataset.i));
+    panel.querySelectorAll('#pfam button').forEach(b => b.onclick = () => { fam = b.dataset.f; render(); });
+    panel.querySelectorAll('.oph').forEach(b => b.onclick = () => { const n = b.dataset.o; open.has(n) ? open.delete(n) : open.add(n); render(); });
+    panel.querySelectorAll('.oline').forEach(b => b.onclick = () => toggle(+b.dataset.i));
   };
-  panel.innerHTML = '<div class="row"><button class="btn" id="pback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>Choose your lines (up to 10)</b></div>' +
-    '<div class="mut">Pick as many as you like, up to 10. They get shuffled. Each line starts a few moves from the end and moves one move earlier every time you play it cleanly, first as White, then as Black. Most common openings are at the top.</div>' +
-    '<input id="pq" type="search" placeholder="Search openings or lines" autocomplete="off" style="min-height:42px">' +
-    '<div class="row"><span id="pcount" class="grow" style="font-weight:700"></span><button class="btn" id="pauto">Pick for me</button><button class="btn" id="pclear">Clear</button></div>' +
-    '<div id="plist" class="plist"></div>' +
-    '<button class="btn go big" id="pgo">Start</button>';
+  panel.innerHTML = '<div class="row"><button class="btn" id="pback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b class="grow">Choose your lines</b><button class="btn" id="pauto">Pick for me</button><button class="btn ghost" id="pclear">Clear</button></div>' +
+    '<div class="ptraybox"><div class="row"><span id="pcount" class="grow"></span></div><div class="pmeter"><i id="pmeter"></i></div><div id="ptray" class="ptray"></div></div>' +
+    '<input id="pq" type="search" placeholder="Search by name or moves, e.g. “Sicilian” or “e4 c5”" autocomplete="off" style="min-height:44px;padding:0 12px">' +
+    '<div id="pfam" class="thchips"></div>' +
+    '<div id="plist" class="oplib"></div>' +
+    '<div class="pstart"><button class="btn go big" id="pgo">Start</button></div>';
   $('pback').onclick = () => { $('evalbar').style.display = ''; go('drill'); };
-  $('pq').oninput = e => { q = e.target.value.trim().toLowerCase(); render(); };
-  $('pauto').onclick = () => { for (let i = 0; i < BOOKLINES.length && chosen.length < PICK_MAX; i++) if (!chosen.includes(i) && !(BDECK.p && BDECK.p[i] && BDECK.p[i].done)) chosen.push(i); render(); };
-  $('pclear').onclick = () => { chosen = []; render(); };
+  $('pq').oninput = e => { q = e.target.value.trim().toLowerCase().replace(/\d+\.+/g, ' ').replace(/\s+/g, ' ').trim(); render(); };
+  $('pauto').onclick = () => { note = ''; for (let i = 0; i < BOOKLINES.length && chosen.length < PICK_MAX; i++) if (!chosen.includes(i) && !(P(i) && P(i).done)) chosen.push(i); render(); };
+  $('pclear').onclick = () => { chosen = []; note = ''; render(); };
   $('pgo').onclick = () => {
     if (!chosen.length) return;
     BDECK.lines = chosen.slice(); BDECK.bag = null; saveDeck();
