@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>Opening Lab – Chess Opening Trainer</title>
+<title>Opening Lab – Chess Opening Trainer</title><link rel="manifest" href="../manifest.webmanifest"><link rel="apple-touch-icon" href="../icon-180.png"><meta name="theme-color" content="#2b2926"><meta name="apple-mobile-web-app-capable" content="yes">
 <style>
 :root{
   --bg:#111317; --panel:#1a1d23; --panel2:#232831; --panel3:#2b313c; --line:#2e3440; --text:#eef0f4; --muted:#949db0;
@@ -1352,5 +1352,5 @@ function bindBoard(){
 addEventListener('resize',()=>{if(app.screen==='train')drawBoard();});
 render();
 </script>
-</body>
+<script>if('serviceWorker' in navigator&&location.protocol==='https:'||location.hostname==='localhost'){navigator.serviceWorker&&navigator.serviceWorker.register('../sw.js',{scope:'../'}).then(function(){return navigator.serviceWorker.ready}).then(function(){}).catch(function(){})}</script></body>
 </html>

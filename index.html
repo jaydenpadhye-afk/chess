@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Chess training</title>
+<title>Chess training</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><meta name="theme-color" content="#2b2926"><meta name="apple-mobile-web-app-capable" content="yes">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;background:#211f1d;color:#f3f2f0;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
@@ -46,6 +46,6 @@ a.card:hover .go::after{transform:translateX(6px)}
       <span class="go">Open Mistake drills</span>
     </a>
   </div>
-</main>
-</body>
+<p id="offl" style="text-align:center;color:#a8a6a1;font-size:14px;margin-top:24px">Open once with internet to save it for offline use.</p></main>
+<script>if('serviceWorker' in navigator&&location.protocol==='https:'||location.hostname==='localhost'){navigator.serviceWorker&&navigator.serviceWorker.register('sw.js',{scope:''}).then(function(){return navigator.serviceWorker.ready}).then(function(){var e=document.getElementById('offl');if(e)e.textContent='✓ Saved on this device: works offline, Stockfish included.'}).catch(function(){})}</script></body>
 </html>
