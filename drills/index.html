@@ -307,6 +307,9 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--cy)!impo
 .wrow b{font-family:ui-monospace,Menlo,monospace;text-align:right}
 .pzwhy{font-size:12.5px;color:var(--cy);background:#38c8f514;border:1px solid #38c8f540;border-radius:10px;padding:6px 10px}
 body.athome .evalbar{display:none!important}
+body.eco::before{animation:none}body.eco #bgfx{display:none}body.eco .btn.go::before,body.eco .eng.ok i{animation:none}
+body.nocoord .co{display:none}
+.menu .mcard:first-child[data-e]{grid-column:auto;min-height:60px}
 
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -1015,9 +1018,11 @@ function renderHome() {
     mc('puzb', '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>', 'Puzzles', 'Rated · Rush best ' + PS.rushBest) +
     mc('bookb', '<path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14"/>', 'Find the book move', mast + ' lines mastered') +
     mc('coach', '<path d="M4 5h16v11H9l-5 4z"/>', 'Play coach', 'Every move rated') +
+ mc('extra', '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>', 'Endgames & more', 'Endgame trainer · battery saver · backup') +
     mc('bot', '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>', 'Play bot', 'Level 600 to 2600') + '</div>';
   $('bookb').onclick = () => { BK = null; pickOpenings(); };
   $('puzb').onclick = () => puzzleHome();
+  $('extra').onclick = () => extraHome();
   $('start').onclick = () => {
     const ready = dueList(), rest = POS.map(p => p.id).filter(id => !ready.includes(id)).sort((a, b) => rec(a).d - rec(b).d);
     const fresh = ready.filter(isNew), own = shuffle(fresh.filter(id => !BYID[id].gen)), gen = [...shuffle(fresh.filter(id => BYID[id].gen && BYID[id].theme === 'tactic')), ...shuffle(fresh.filter(id => BYID[id].gen && BYID[id].theme !== 'tactic'))];
@@ -2217,6 +2222,50 @@ async function bookDeviate(my) {          // the opponent leaves the book with a
   };
 }
 
+/* ---------- extras: endgame trainer, coordinates game, battery saver, backup ---------- */
+let ECO = false; try { ECO = localStorage.getItem('mistakeDrills.eco') === '1'; } catch (e) {}
+const ecoApply = () => document.body.classList.toggle('eco', ECO);
+const ENDG = [['Queen mate', 'King + queen vs king', '8/8/8/4k3/8/8/3Q4/4K3 w - - 0 1'], ['Rook mate', 'King + rook vs king', '8/8/8/4k3/8/8/3R4/4K3 w - - 0 1'], ['Two rooks', 'The ladder mate', '8/8/8/4k3/8/8/R6R/4K3 w - - 0 1'],
+  ['King and pawn', 'Promote the pawn', '8/8/8/4k3/8/4K3/4P3/8 w - - 0 1'], ['Lucena position', 'Build the bridge (rook ending)', '1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1'], ['Two bishops', 'King + two bishops vs king', '8/8/8/4k3/8/8/2BB4/4K3 w - - 0 1'],
+  ['Queen vs rook', 'Hard: win the rook', '8/8/8/3rk3/8/8/3Q4/4K3 w - - 0 1'], ['Rook + pawn vs rook', 'Convert the extra pawn', '8/5k2/8/8/4P3/4K3/r7/4R3 w - - 0 1']];
+let CO = null, COT = null;
+function extraHome() {
+  tab = 'extra'; view = 'extra'; token++; Engine.cancelAll(); G.interactive = false; clearInterval(COT); CO = null; document.body.classList.remove('nocoord');
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.remove('on'));
+  showBoard(true); setPos(STARTFEN, { flip: false }); $('turnline').textContent = ''; scrollTo(0, 0);
+  let cb = 0; try { cb = +localStorage.getItem('mistakeDrills.coordBest') || 0; } catch (e) {}
+  panel.innerHTML = '<div class="row"><button class="btn" id="xback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>Endgames & more</b></div>' +
+    '<div class="swrow" id="xeco"><span class="sw' + (ECO ? ' on' : '') + '"></span><span class="grow"><b>Battery saver</b><br><span class="mut">No background animation; the engine stops thinking after a few seconds</span></span></div>' +
+    '<h3>Endgame trainer · you are White, beat Stockfish</h3><div class="menu">' + ENDG.map((e, i) => '<button class="btn mcard" data-e="' + i + '" style="min-height:60px"><span class="mt"><b>' + e[0] + '</b><small>' + e[1] + '</small></span></button>').join('') + '</div>' +
+    '<h3>Quick game</h3><button class="btn big" id="xcoord">Coordinates · 30 seconds · best ' + cb + '</button>' +
+    '<h3>Backup</h3><div class="row"><button class="btn grow" id="xexp">Copy my progress</button><button class="btn grow" id="ximp">Restore from a code</button></div><textarea id="xcode" class="fen" rows="3" placeholder="Your backup code appears here. To restore, paste a code and tap Restore." style="width:100%;padding:10px"></textarea><div class="mut" id="xmsg">Save the code somewhere safe (Notes app). It holds your ratings, puzzle history, drills and opening progress.</div>';
+  $('xback').onclick = () => go('drill');
+  $('xeco').onclick = () => { ECO = !ECO; try { localStorage.setItem('mistakeDrills.eco', ECO ? '1' : '0'); } catch (e) {} ecoApply(); extraHome(); };
+  panel.querySelectorAll('[data-e]').forEach(b => b.onclick = () => startPlay(ENDG[+b.dataset.e][2], 'w', 'home', null, 'bot'));
+  $('xcoord').onclick = coordStart;
+  $('xexp').onclick = () => { const o = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('mistakeDrills')) o[k] = localStorage.getItem(k); } } catch (e) {}
+    const code = btoa(unescape(encodeURIComponent(JSON.stringify(o)))); $('xcode').value = code; $('xcode').select(); try { navigator.clipboard.writeText(code); $('xmsg').textContent = 'Copied! Paste it into your Notes app.'; } catch (e) { $('xmsg').textContent = 'Select the code above and copy it.'; } };
+  $('ximp').onclick = () => { try { const o = JSON.parse(decodeURIComponent(escape(atob($('xcode').value.trim())))); const ks = Object.keys(o).filter(k => k.startsWith('mistakeDrills')); if (!ks.length) throw 0; for (const k of ks) localStorage.setItem(k, o[k]); $('xmsg').textContent = 'Restored. Reloading…'; setTimeout(() => location.reload(), 600); } catch (e) { $('xmsg').textContent = 'That code doesn’t look right. Paste the whole code and try again.'; } };
+}
+function coordStart() {
+  view = 'coord'; document.body.classList.add('nocoord'); CO = { score: 0, miss: 0, end: Date.now() + 30000, flip: Math.random() < .5 };
+  setPos('8/8/8/8/8/8/8/8 w - - 0 1'.replace('8/8/8/8/8/8/8/8', '4k3/8/8/8/8/8/8/4K3'), { flip: CO.flip }); G.interactive = false;
+  const next = () => { CO.sq = 'abcdefgh'[Math.floor(Math.random() * 8)] + (1 + Math.floor(Math.random() * 8)); show(); };
+  const show = (msg) => { const left = Math.max(0, Math.ceil((CO.end - Date.now()) / 1000));
+    panel.innerHTML = '<div class="row"><b class="grow">Coordinates · playing as ' + (CO.flip ? 'Black' : 'White') + '</b><span class="rushclock" id="cclock">0:' + String(left).padStart(2, '0') + '</span></div><div class="rushend"><span>Tap this square</span><b>' + CO.sq + '</b><span>Score ' + CO.score + (msg ? ' · ' + msg : '') + '</span></div><button class="btn" id="cquit">End</button>';
+    $('cquit').onclick = fin; };
+  const fin = () => { clearInterval(COT); if (!CO) return; let b = 0; try { b = +localStorage.getItem('mistakeDrills.coordBest') || 0; if (CO.score > b) localStorage.setItem('mistakeDrills.coordBest', CO.score); } catch (e) {}
+    const sc = CO.score, nb = sc > b; CO = null; document.body.classList.remove('nocoord'); if (sc) sfx('line');
+    panel.innerHTML = '<div class="row"><b>Coordinates</b></div><div class="rushend"><b>' + sc + '</b><span>' + (nb ? 'New best!' : 'Best: ' + b) + '</span></div><div class="row"><button class="btn go grow" id="cagain">Again</button><button class="btn" id="cdone">Back</button></div>';
+    $('cagain').onclick = coordStart; $('cdone').onclick = extraHome; };
+  CO.tap = sq => { if (sq === CO.sq) { CO.score++; sfx('move'); next(); } else { CO.miss++; sfx('bad'); show('that was ' + sq); } };
+  clearInterval(COT); COT = setInterval(() => { if (!CO || view !== 'coord') { clearInterval(COT); document.body.classList.remove('nocoord'); return; } const left = Math.ceil((CO.end - Date.now()) / 1000), c = $('cclock'); if (c) c.textContent = '0:' + String(Math.max(0, left)).padStart(2, '0'); if (left <= 0) fin(); }, 250);
+  next();
+}
+$('boardbox').addEventListener('pointerdown', e => { if (!CO || view !== 'coord') return; const r = $('boardbox').getBoundingClientRect(), x = Math.min(7, Math.max(0, Math.floor((e.clientX - r.left) / r.width * 8))), y = Math.min(7, Math.max(0, Math.floor((e.clientY - r.top) / r.height * 8)));
+  const f = G.flip ? 7 - x : x, rk = G.flip ? y : 7 - y; e.stopPropagation(); e.preventDefault(); CO.tap('abcdefgh'[f] + (rk + 1)); }, true);
+ecoApply();
+
 /* ---------- high-tech effects: background network, bursts, ripples, count-ups, haptics ---------- */
 const FXOK = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 function fxInit() {
@@ -2230,7 +2279,7 @@ function fxInit() {
   let mx = -999, my = -999; addEventListener('pointermove', e => { mx = e.clientX; my = e.clientY; }, { passive: true });
   let last = 0;
   function frame(t) {
-    requestAnimationFrame(frame); if (document.hidden || t - last < 33) return; last = t;
+    requestAnimationFrame(frame); if (document.hidden || ECO || t - last < 33) return; last = t;
     bx.clearRect(0, 0, W, H);
     for (const p of pts) { p.x += p.vx; p.y += p.vy; if (p.x < 0 || p.x > W) p.vx *= -1; if (p.y < 0 || p.y > H) p.vy *= -1;
       const dm = Math.hypot(p.x - mx, p.y - my); if (dm < 140) { p.x += (p.x - mx) / dm * .6; p.y += (p.y - my) / dm * .6; } }
@@ -2268,7 +2317,7 @@ function fxInit() {
   }).observe(panel, { childList: true });
   /* board glows while the engine is thinking */
   let busy = 0; const an0 = Engine.analyse;
-  Engine.analyse = (...a) => { busy++; $('boardbox').classList.add('think'); const p = an0(...a); const end = () => { if (--busy <= 0) { busy = 0; $('boardbox').classList.remove('think'); } }; p.then(end, end); return p; };
+  Engine.analyse = (...a) => { if (ECO && a[1] > 4000) a[1] = 4000; busy++; $('boardbox').classList.add('think'); const p = an0(...a); const end = () => { if (--busy <= 0) { busy = 0; $('boardbox').classList.remove('think'); } }; p.then(end, end); return p; };
 }
 function fx(k) {           // called for every sound cue, even when sound is off
   try {
