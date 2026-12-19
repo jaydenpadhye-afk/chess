@@ -351,6 +351,21 @@ body:not(.classicboard) .boardbox::before{content:"";position:absolute;inset:0;z
 
 .wside{display:block}.wside b{font-size:18px}
 
+/* watch live: big board, eval bar at the side, names above and below, slim panel */
+body.watching main{max-width:1600px}
+@media(min-width:880px){body.watching main.two{grid-template-columns:minmax(0,1fr) 280px}body.watching .bwrap,body.watching .under,body.watching .wname{max-width:min(100%,calc(100vh - 230px))}}
+body.watching #sync{display:none}body.watching #turnline{font-size:15px;font-weight:700;color:var(--ink)}
+body.watching .wml{max-height:calc(100vh - 330px)}
+.wname{margin:0 auto;padding:0 0 0 26px;width:100%;line-height:0}
+.wname canvas{width:100%;height:auto;display:block;border-radius:8px}
+.wnav .btn{min-height:40px}
+@media(max-width:879px){.wname{padding-left:2px}}
+
+/* watch live: move list in rows (number, White, Black) and a steady panel */
+body.watching .wml{display:grid;grid-template-columns:38px 1fr 1fr;gap:2px 6px;align-content:start;min-height:120px;font-size:15px}
+body.watching .wml .wm{justify-content:flex-start;text-align:left;padding:5px 6px}
+body.watching .panel.enter>*{animation:none}
+
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -657,9 +672,9 @@ const MATE = RU.MATE;
 const Engine = (() => {
   let w = null, mode = 'none', ready = null, cur = null, q = [], seq = 0, bk = null;
   function label() { const e = $('eng'); e.className = 'eng ' + (mode === 'sf' ? 'ok' : mode === 'none' ? '' : 'bk'); e.querySelector('span').textContent = mode === 'sf' ? 'Stockfish 19' : mode === 'none' ? 'Starting engine…' : 'Backup engine'; }
-  function useBackup() {
+  function useBackup(keep) {
     if (mode === 'bk' || mode === 'main') return;
-    try { if (w) w.terminate(); } catch (e) {} w = null;
+    if (!keep) { try { if (w) w.terminate(); } catch (e) {} w = null; }
     try {
       const src = 'const E=(' + makeEngine.toString() + ')();onmessage=e=>{const d=e.data;E.setFen(d.fen);const r=E.search({ms:d.ms});postMessage({id:d.id,r});};';
       bk = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
@@ -679,7 +694,9 @@ const Engine = (() => {
   function runMain(job) { setTimeout(() => { const E = makeEngine(); E.setFen(job.fen); const r = E.search({ ms: Math.min(job.ms, 500) }); if (cur === job) finish(conv(r)); }, 20); }
   function finish(res) { const c = cur; cur = null; if (c) c.resolve(c.stale ? null : res); pump(); }
   function onLine(line) {
-    if (line === 'uciok') { mode = 'sf'; label(); ready && ready(); return; }
+    if (line === 'uciok') { const was = mode; mode = 'sf'; label(); ready && ready();
+      if (was === 'bk' || was === 'main') { try { if (bk) bk.terminate(); } catch (e) {} bk = null; if (cur) { const c = cur; cur = null; q.unshift(c); pump(); } }   // Stockfish arrived late: take over from the backup
+      return; }
     if (!cur) return;
     if (line.startsWith('info ') && line.includes(' pv ')) {
       const mp = / multipv (\d+)/.exec(line), k = mp ? +mp[1] : 1;
@@ -709,9 +726,11 @@ const Engine = (() => {
     try {
       const base = location.href.split(/[?#]/)[0].replace(/\/[^\/]*\.html?$/i, '/').replace(/\/?$/, '/'); w = new Worker(new URL('stockfish-19-lite-single.js', base));
       w.onmessage = e => { if (typeof e.data === 'string') onLine(e.data); };
-      w.onerror = () => { useBackup(); res(); };
+      let tries = 0; const boot = () => { w = new Worker(new URL('stockfish-19-lite-single.js', base)); w.onmessage = e => { if (typeof e.data === 'string') onLine(e.data); };
+        w.onerror = () => { if (mode === 'sf') return; try { w.terminate(); } catch (e) {} w = null; useBackup(true); res(); if (++tries < 3) setTimeout(boot, 4000 * tries); }; w.postMessage('uci'); };
+      w.onerror = () => { try { w.terminate(); } catch (e) {} w = null; useBackup(true); res(); tries = 1; setTimeout(boot, 4000); };
       w.postMessage('uci');
-      setTimeout(() => { if (mode === 'none') { useBackup(); res(); } }, 9000);
+      setTimeout(() => { if (mode === 'none') { useBackup(true); res(); } }, 7000);
     } catch (e) { useBackup(); res(); }
   });
   async function analyse(fen, ms, onInfo, opt) {
@@ -2462,14 +2481,14 @@ async function watchStart() {
   let stream; try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 8 }, audio: false }); } catch (e) { return watchHome('Sharing was cancelled.'); }
   const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.srcObject = stream; try { await v.play(); } catch (e) {}
   view = 'watch'; const my = ++token; Engine.cancelAll(); showBoard(true); $('evalbar').style.display = ''; setBar(null); scrollTo(0, 0);
-  WL = { my, stream, v, c: document.createElement('canvas'), T: SCT || SCT0, box: null, flipped: false, fens: [], ucis: [], sans: [], ev: [], cls: [], miss: 0, lastP: '', unsure: false, over: false, games: 0, status: 'Looking for a chess board…' };
+  WL = { my, stream, v, c: document.createElement('canvas'), T: SCT || SCT0, box: null, flipped: false, fens: [], ucis: [], sans: [], ev: [], cls: [], miss: 0, lastP: '', unsure: false, over: false, games: 0, strip: [], status: 'Looking for a chess board…' }; document.body.classList.add('watching');
   stream.getVideoTracks()[0].onended = () => { if (WL && WL.my === my) watchStop(WL.ucis.length > 0); };
-  setPos(STARTFEN, { flip: false }); WL.timer = setInterval(watchTick, 450); wPaint();
+  setPos(STARTFEN, { flip: false }); WL.timer = setInterval(watchTick, 140); wPaint();
 }
 function wReset(arr) {
   const W = WL, startP = STARTFEN.split(' ')[0], P = scPlace(arr); let cs = '';
   if (arr[4] === 'K') { if (arr[7] === 'R') cs += 'K'; if (arr[0] === 'R') cs += 'Q'; } if (arr[60] === 'k') { if (arr[63] === 'r') cs += 'k'; if (arr[56] === 'r') cs += 'q'; }
-  W.unsure = P !== startP; W.fens = [P === startP ? STARTFEN : P + ' w ' + (cs || '-') + ' - 0 1']; W.ucis = []; W.sans = []; W.ev = []; W.cls = []; W.lastP = P; W.over = false; W.miss = 0; W.games++;
+  W.unsure = P !== startP; W.fens = [P === startP ? STARTFEN : P + ' w ' + (cs || '-') + ' - 0 1']; W.ucis = []; W.sans = []; W.ev = []; W.cls = []; W.lastP = P; W.lastArr = arr.slice(); W.over = false; W.miss = 0; W.games++; W.strip = []; W.peek = null; wGrab(0);
   W.status = P === startP ? 'Board found. Waiting for the first move.' : 'Board found mid-game. Following from here.'; wEval(0); wPaint();
 }
 function watchTick() {
@@ -2478,26 +2497,32 @@ function watchTick() {
     const k = Math.min(1, 1400 / Math.max(W.v.videoWidth, W.v.videoHeight)); W.c.width = Math.round(W.v.videoWidth * k); W.c.height = Math.round(W.v.videoHeight * k);
     W.c.getContext('2d', { willReadFrequently: true }).drawImage(W.v, 0, 0, W.c.width, W.c.height);
     const full = () => { let R = scRead(W.c, W.T); if (!R || R.n < 2 || !R.arr.includes('K') || !R.arr.includes('k')) return null;
-      const L = scLearn(W.c); if (typeof L !== 'string') { W.T = L; R = scRead(W.c, W.T) || R; }          // a starting position on screen teaches this site's piece style for the session
+      const L = scLearn(W.c); if (typeof L !== 'string') { W.T = L; R = scRead(W.c, W.T) || R; if (!SCT) { SCT = L; try { localStorage.setItem('mistakeDrills.scanT', JSON.stringify(L)); } catch (e) {} } }          // a starting position on screen teaches this site's piece style for the session
       return R; };
     if (!W.box) { const R = full(); if (!R) { W.status = 'Looking for a chess board…'; wPaint(true); return; } W.box = R.box; W.flipped = R.flipped; wReset(R.arr); return; }
-    const R = scRead(W.c, W.T, W.box, true); if (!R) return; if (W.flipped) R.arr.reverse(); const P = scPlace(R.arr);
+    const R = scRead(W.c, W.T, W.box, true); if (!R) return; if (W.flipped) R.arr.reverse(); const P = scPlace(R.arr), A = R.arr, prev = W.lastArr;
     if (P === W.lastP) { W.miss = 0; return; }
-    if (P === STARTFEN.split(' ')[0] && W.ucis.length >= 2) { W.status = 'New game started.'; return wReset(R.arr); }
-    const cur = W.fens[W.fens.length - 1], step = from => { RU.setFen(from); return RU.legalList().map(m => ({ uci: m.uci, san: m.san, f: after(from, m.uci) })); };
-    let hit = null; for (const f0 of (W.unsure && !W.ucis.length ? [cur, cur.replace(' w ', ' b ')] : [cur])) { const a = step(f0), one = a.find(m => m.f.split(' ')[0] === P);
-      if (one) { hit = [f0, [one]]; break; } for (const m1 of a) { const two = step(m1.f).find(m => m.f.split(' ')[0] === P); if (two) { hit = [f0, [m1, two]]; break; } } if (hit) break; }
-    if (!hit) { if (++W.miss > 14) { W.miss = 0; const R2 = full();                 // lost track: the board may have moved, or a different game is showing
-        if (R2 && (Math.abs(R2.box.x - W.box.x) > 4 || Math.abs(R2.box.s - W.box.s) > 4 || R2.n >= 2)) { const same = scPlace(W.flipped === R2.flipped ? R2.arr : R2.arr.slice().reverse()) === W.lastP; W.box = R2.box; if (!same) { W.flipped = R2.flipped; W.status = 'Picked the game up again from the current position.'; wReset(R2.arr); } } }
+    if (P === STARTFEN.split(' ')[0] && W.ucis.length >= 2) { W.status = 'New game started.'; return wReset(A); }
+    const occ = x => x ? (x === x.toUpperCase() ? 'w' : 'b') : '', cur = W.fens[W.fens.length - 1];
+    const step = from => { RU.setFen(from); return RU.legalList().map(m => ({ uci: m.uci, san: m.san, f: after(from, m.uci) })); };
+    // does the picture agree with "these moves were just played"? squares the moves touched must now show the right colour of piece (or be empty); every other square must look exactly as it did before
+    const fits = (from, f2) => { const a = parseFen(from), b = parseFen(f2); let exact = 0; for (let q = 0; q < 64; q++) { if (a[q] !== b[q]) { if (occ(A[q]) !== occ(b[q])) return -1; if (A[q] === b[q]) exact++; } else if (A[q] !== prev[q]) return -1; } return exact; };
+    const find = depth => { let best = null; const tryLine = (f0, line, f) => { const v = fits(f0, f); if (v >= 0 && (!best || v > best.v || (v === best.v && line.length < best.line.length))) best = { v, f0, line }; };
+      for (const f0 of (W.unsure && !W.ucis.length ? [cur, cur.replace(' w ', ' b ')] : [cur])) { const a = step(f0); for (const m1 of a) tryLine(f0, [m1], m1.f); if (best) return best;
+        if (depth >= 2) for (const m1 of a) { const b2 = step(m1.f); for (const m2 of b2) { tryLine(f0, [m1, m2], m2.f); if (depth >= 3 && !best) for (const m3 of step(m2.f)) tryLine(f0, [m1, m2, m3], m3.f); } } if (best) return best; }
+      return best; };
+    let hit = find(2); if (!hit && W.miss > 25) hit = find(3);
+    if (!hit) { if (++W.miss > 120) { W.miss = 0; const R2 = full();                 // lost track for a long while: the board moved, or a different game is showing
+        if (R2) { const arr2 = W.flipped === R2.flipped ? R2.arr : R2.arr.slice().reverse(); W.box = R2.box; if (scPlace(arr2) !== W.lastP && !find(2)) { W.flipped = R2.flipped; W.status = 'Lost track, so picking the game up again from here.'; wReset(R2.arr); } } }
       return; }
-    if (!W.ucis.length) W.fens[0] = hit[0];
-    for (const m of hit[1]) { W.ucis.push(m.uci); W.sans.push(m.san); W.fens.push(m.f); wEval(W.fens.length - 1); }
-    W.lastP = P; W.miss = 0; W.status = ''; W.peek = null; RU.setFen(W.fens[W.fens.length - 1]); W.over = !RU.legalList().length; sfx(/x/.test(hit[1][hit[1].length - 1].san) ? 'capture' : 'move'); wPaint();
+    if (!W.ucis.length) W.fens[0] = hit.f0;
+    for (const m of hit.line) { W.ucis.push(m.uci); W.sans.push(m.san); W.fens.push(m.f); wEval(W.fens.length - 1); } wGrab(W.fens.length - 1);
+    W.lastP = P; W.lastArr = A.slice(); W.miss = 0; W.status = ''; RU.setFen(W.fens[W.fens.length - 1]); W.over = !RU.legalList().length; sfx(/x/.test(hit.line[hit.line.length - 1].san) ? 'capture' : 'move'); wPaint();
   } finally { W.busy = false; }
 }
 function wEval(i) {
   const W = WL, g = W.games; if (W.ev[i]) return; W.ev[i] = 'wait';
-  Engine.analyse(W.fens[i], 1500, null, { tag: 'watch', multipv: 10 }).then(r => { if (WL !== W || W.games !== g || !r) return; W.ev[i] = r;
+  Engine.analyse(W.fens[i], W.ev.filter(x => x === 'wait').length > 2 ? 500 : 1000, null, { tag: 'watch', multipv: 10 }).then(r => { if (WL !== W || W.games !== g || !r) return; W.ev[i] = r;
     for (const j of [i - 1, i]) if (j >= 0 && W.ucis[j] && typeof W.ev[j] === 'object' && typeof W.ev[j + 1] === 'object' && !W.cls[j]) W.cls[j] = rate(W.ev[j], W.ev[j + 1], W.ucis[j], W.fens[j + 1], j > 0 && isBad(W.cls[j - 1]), { fenBefore: W.fens[j], prevTo: j > 0 ? W.ucis[j - 1].slice(2, 4) : null });
     if (pieceCount(W.fens[i]) <= 7) tbCheck(W.fens[i]).then(() => { if (WL === W) wPaint(); });
     wPaint(); });
@@ -2511,38 +2536,55 @@ function wSide(W, i) {                                   // a plain verdict inst
   const wp = f.split(' ')[1] === 'w' ? winp(e.score) : 100 - winp(e.score);
   return wp >= 75 ? ['White is winning', 'w', 92] : wp >= 60 ? ['White is better', 'w', 68] : wp > 40 ? ['Even', 'draw', 50] : wp > 25 ? ['Black is better', 'b', 32] : ['Black is winning', 'b', 8];
 }
+function wGrab(k) {                                      // copy the strips just above and below the board (player names and clocks on most chess sites) for position k
+  const W = WL, b = W.box; if (!b) return; const h = b.s * .105, out = {};
+  for (const [key, y0, y1] of [['top', b.y - h - b.s * .004, b.y - b.s * .004], ['bot', b.y + b.s + b.s * .004, b.y + b.s + b.s * .004 + h]]) { const ya = Math.max(0, y0), yb = Math.min(W.c.height, y1), hh = yb - ya; if (hh < b.s * .035) continue;   // clipped if the board sits near the edge of the picture
+    const c = document.createElement('canvas'), k2 = Math.min(1, 900 / b.s); c.width = Math.round(b.s * k2); c.height = Math.round(hh * k2); c.getContext('2d').drawImage(W.c, b.x, ya, b.s, hh, 0, 0, c.width, c.height); out[key] = c; }
+  W.strip[k] = out;
+}
+function wNames(idx) {                                   // show the saved strips for the position on screen, so names and clocks are delayed with it
+  const W = WL, sec = $('boardsec'); if (!W) return;
+  if (!$('wtop')) { const mk = id => { const d = document.createElement('div'); d.className = 'wname'; d.id = id; d.innerHTML = '<canvas></canvas>'; return d; }; sec.insertBefore(mk('wtop'), sec.firstChild); sec.querySelector('.bwrap').after(mk('wbot')); }
+  let st = null; for (let k = idx; k >= 0 && !st; k--) st = W.strip[k];
+  for (const [id, key] of [['wtop', 'top'], ['wbot', 'bot']]) { const cv = $(id).querySelector('canvas'), src = st && st[key]; $(id).style.display = src ? '' : 'none'; if (!src || cv._src === src) continue; cv.width = src.width; cv.height = src.height; cv.getContext('2d').drawImage(src, 0, 0); cv._src = src; }
+}
 function wPaint(statusOnly) {
   const W = WL; if (!W || view !== 'watch') return; const real = W.ucis.length, n = W.over ? real : Math.max(0, real - 1), L = n - 1;
-  // the whole view runs one move behind the real game: n moves are shown, so every move on screen already has its rating and the bar matches the board shown
+  // the whole view runs one move behind the real game: n moves are shown, so every move on screen already has its rating and the bar, names and clocks match the board shown
   const rated = i => i <= L && W.cls[i], bestOK = i => (W.over || i <= L - 1) && typeof W.ev[i] === 'object' && W.ev[i].pv && W.ev[i].pv[0];   // "what was best" for a move: one shown move later
-  if (W.peek != null && !bestOK(W.peek)) W.peek = null;
-  if (!statusOnly && W.fens.length) {
-    if (W.peek != null) { const u = W.ucis[W.peek], b = W.ev[W.peek].pv[0]; setPos(W.fens[W.peek], { flip: W.flipped, last: [u.slice(0, 2), u.slice(2, 4)], arrows: b !== u ? [[b, 'g']] : [] }); }
-    else { const u = W.ucis[L]; setPos(W.fens[n], { flip: W.flipped, last: u ? [u.slice(0, 2), u.slice(2, 4)] : [] }); }
-    G.interactive = false; const e = W.peek == null ? W.ev[n] : null; if (e && typeof e === 'object') setBar(e, W.fens[n].split(' ')[1]); else setBar(null); }
-  $('turnline').textContent = W.peek != null ? 'Looking back at move ' + (Math.floor(W.peek / 2) + 1) + ': green arrow = best, highlight = played' : W.over ? 'Game over' : real ? 'Showing one move behind the real game' : '';
-  const first = W.fens.length ? W.fens[0].split(' ')[1] : 'w'; let ml = '';
-  const rk = i => { const c = W.cls[i]; if (!c || c === 'book') return ''; const r = wRank(W, i); return r === 1 ? '' : r ? '<small>#' + r + '</small>' : r === 0 ? '<small>#10+</small>' : ''; };
-  for (let i = 0; i < n; i++) { const ply = i + (first === 'b' ? 1 : 0), c = rated(i) ? W.cls[i] : null;
-    ml += (ply % 2 === 0 || i === 0 ? '<span class="n">' + (Math.floor(ply / 2) + 1) + (ply % 2 ? '…' : '.') + '</span>' : '') + '<button class="wm' + (W.peek === i ? ' on' : '') + '" data-i="' + i + '"' + (bestOK(i) ? '' : ' disabled') + '>' + esc(W.sans[i]) + (c ? '<i style="background:' + CLS[c][1] + '" title="' + CLS[c][2] + '">' + (c === 'book' ? '≡' : CLS[c][0]) + '</i>' + rk(i) : '<i class="pend">…</i>') + '</button>'; }
-  const lc = L >= 0 ? W.cls[L] : null, lr = lc && lc !== 'book' ? wRank(W, L) : null, sd = wSide(W, n);
-  const pk = W.peek, pc = pk != null ? W.cls[pk] : null;
-  panel.innerHTML = '<div class="row"><button class="btn" id="wback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b class="grow">Watching live</b><span class="rushclock" style="font-size:13px">● LIVE −1</span></div>' +
-    (W.status ? '<div class="pzwhy">' + esc(W.status) + '</div>' : '') +
-    (sd && real ? '<div class="wside ' + sd[1] + '"><b>' + sd[0] + '</b></div>' : '') +
-    (pk != null ? '<div class="verdict info" style="animation:none"><span class="ic" style="background:' + (pc ? CLS[pc][1] : '#555') + ';color:#fff">' + (pc ? (pc === 'book' ? '≡' : CLS[pc][0]) : '·') + '</span><span><span class="mv">' + esc(W.sans[pk]) + '</span> ' + (pc ? CLS[pc][2] : '') + (W.ev[pk].pv[0] !== W.ucis[pk] ? ' · best was <span class="mv">' + esc(sanAt(W.fens[pk], W.ev[pk].pv[0])) + '</span>' : ' · that was the best move') + '</span></div><button class="btn" id="wlive">Back to the live board</button>'
-      : lc ? '<div class="verdict info" style="animation:none"><span class="ic" style="background:' + CLS[lc][1] + ';color:#fff">' + (lc === 'book' ? '≡' : CLS[lc][0]) + '</span><span><span class="mv">' + esc(W.sans[L]) + '</span> ' + CLS[lc][2] + (lr === 1 ? ' · the engine’s 1st choice' : lr ? ' · the engine’s ' + lr + (lr === 2 ? 'nd' : lr === 3 ? 'rd' : 'th') + ' choice' : lr === 0 ? ' · outside the engine’s top 10' : '') + '</span></div>'
-      : real && !n ? '<div class="mut">The first move has been played. It appears here, with its rating, when the second move is played.</div>' : '') +
-    (n ? '<div class="card wml">' + ml + '</div><div class="mut">Tap a move to see what was best. That unlocks one move after it appears.</div>' : '') +
-    '<div class="row"><button class="btn go grow" id="wstop"' + (real ? '' : ' disabled') + '>Stop & open full review</button></div>' +
-    (W.T && W.T.taught ? '<div class="mut">Piece style learned from this game’s starting position.</div>' : '');
+  if (W.peek != null && (W.peek > L || W.peek < 0)) W.peek = null;
+  const bdg = i => { const c = i >= 0 && rated(i) ? W.cls[i] : null; return c ? { sq: SQI(W.ucis[i].slice(2, 4)), txt: CLS[c][0], col: CLS[c][1] } : null; };
+  const at = W.peek != null ? W.peek : L, pos = at + 1;        // move being looked at, and the position after it
+  wNames(pos);
+  if (!statusOnly && W.fens.length) { const u = W.ucis[at];
+    setPos(W.fens[pos], { flip: W.flipped, last: u ? [u.slice(0, 2), u.slice(2, 4)] : [], badge: bdg(at) });
+    if (W.peek != null && bestOK(at) && W.ev[at].pv[0] !== u) { G.arrows = [[W.ev[at].pv[0], 'g']]; draw(); }
+    G.interactive = false; const e = W.ev[pos]; if (e && typeof e === 'object') setBar(e, W.fens[pos].split(' ')[1]); else setBar(null); }
+  const sd = wSide(W, pos);
+  $('turnline').textContent = (W.peek != null ? 'Looking back · ' : W.over ? 'Game over · ' : '') + (real && sd ? sd[0] : '') + (W.peek != null && bestOK(at) && W.ev[at].pv[0] !== W.ucis[at] ? ' · green arrow: what was best' : '');
+  const first = W.fens.length ? W.fens[0].split(' ')[1] : 'w', off = first === 'b' ? 1 : 0, no0 = +(W.fens[0] || '').split(' ')[5] || 1; let ml = '';
+  const rk = i => { const c = W.cls[i]; if (!c || c === 'book') return ''; const r = wRank(W, i); return r ? '<small>#' + r + '</small>' : r === 0 ? '<small>#10+</small>' : ''; };
+  const cell = i => i < 0 || i >= n ? '<span></span>' : (() => { const c = rated(i) ? W.cls[i] : null; return '<button class="wm' + (at === i ? ' on' : '') + '" data-i="' + i + '">' + esc(W.sans[i]) + (c ? '<i style="background:' + CLS[c][1] + '" title="' + CLS[c][2] + '">' + (c === 'book' ? '≡' : CLS[c][0]) + '</i>' + rk(i) : '<i class="pend">…</i>') + '</button>'; })();
+  for (let r = 0; r * 2 - off < n; r++) ml += '<span class="n">' + (no0 + r) + '.</span>' + cell(r * 2 - off) + cell(r * 2 + 1 - off);
+  const html = '<div class="row"><button class="btn" id="wback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><span class="grow"></span><span class="rushclock" style="font-size:13px">' + (W.peek != null ? 'LOOKING BACK' : '● LIVE −1') + '</span></div>' +
+    (W.status && !n ? '<div class="pzwhy">' + esc(W.status) + '</div>' : '') +
+    '<div class="card wml">' + (ml || '<span class="mut" style="grid-column:1/-1">Moves appear here.</span>') + '</div>' +
+    '<div class="row wnav"><button class="btn grow" id="wfirst" aria-label="First move"' + (at <= 0 ? ' disabled' : '') + '>⏮</button><button class="btn grow" id="wprev" aria-label="Previous move"' + (at <= 0 ? ' disabled' : '') + '>◀</button><button class="btn grow" id="wnext" aria-label="Next move"' + (W.peek == null ? ' disabled' : '') + '>▶</button><button class="btn grow" id="wlive" aria-label="Back to live"' + (W.peek == null ? ' disabled' : '') + '>⏭</button></div>' +
+    '<button class="btn go" id="wstop"' + (real ? '' : ' disabled') + '>Stop & review</button>';
+  if (html === W.html) return; W.html = html; const keep = panel.querySelector('.wml') ? panel.querySelector('.wml').scrollTop : 0; panel.innerHTML = html;
   $('wback').onclick = () => { watchStop(false); go(WFROM); }; $('wstop').onclick = () => watchStop(true);
-  if ($('wlive')) $('wlive').onclick = () => { W.peek = null; wPaint(); };
-  panel.querySelectorAll('.wm:not([disabled])').forEach(b => b.onclick = () => { const i = +b.dataset.i; W.peek = W.peek === i ? null : i; wPaint(); });
-  const box = panel.querySelector('.wml'); if (box && W.peek == null) box.scrollTop = box.scrollHeight;
+  if ($('wlive')) { $('wlive').onclick = () => wStep(0); $('wprev').onclick = () => wStep(-1); $('wnext').onclick = () => wStep(1); $('wfirst').onclick = () => { W.peek = 0; if (L <= 0) W.peek = null; wPaint(); }; }
+  panel.querySelectorAll('.wm').forEach(b => b.onclick = () => { const i = +b.dataset.i; W.peek = i === L ? null : i; wPaint(); });
+  const box = panel.querySelector('.wml'); if (box) { const on = box.querySelector('.wm.on'); if (W.peek == null) box.scrollTop = box.scrollHeight; else { box.scrollTop = keep; if (on) on.scrollIntoView({ block: 'nearest' }); } }
 }
+function wStep(d) {                                      // go back and forward through the moves already shown; 0 = back to live
+  const W = WL; if (!W || view !== 'watch') return; const real = W.ucis.length, L = (W.over ? real : Math.max(0, real - 1)) - 1; if (L < 0) return;
+  if (!d) W.peek = null; else { const at = (W.peek != null ? W.peek : L) + d; W.peek = at >= L ? null : Math.max(0, at); }
+  wPaint();
+}
+document.addEventListener('keydown', e => { if (!WL || view !== 'watch' || /INPUT|TEXTAREA/.test((e.target.tagName || ''))) return; if (e.key === 'ArrowLeft') { e.preventDefault(); wStep(-1); } else if (e.key === 'ArrowRight') { e.preventDefault(); wStep(1); } });
 function watchStop(review, silent) {
-  const W = WL; if (!W) return; WL = null; clearInterval(W.timer); try { W.stream.getTracks().forEach(t => t.stop()); } catch (e) {} Engine.cancelTag && Engine.cancelTag('watch');
+  const W = WL; if (!W) return; WL = null; clearInterval(W.timer); document.body.classList.remove('watching'); for (const id of ['wtop', 'wbot']) { const d = $(id); if (d) d.remove(); } try { W.stream.getTracks().forEach(t => t.stop()); } catch (e) {} Engine.cancelTag && Engine.cancelTag('watch');
   $('evalbar').style.display = ''; if (silent) return; if (!review || !W.ucis.length) { if (view === 'watch') watchHome(W.ucis.length ? '' : 'Stopped watching.'); return; }
   if (W.fens[0] === STARTFEN) { const pgn = W.sans.map((m, i) => (i % 2 ? '' : (i / 2 + 1) + '. ') + m).join(' '), g = importGame('[White "Watched game"]\n[Black "Watched game"]\n\n' + pgn + ' *', W.flipped ? 'b' : 'w'); if (typeof g !== 'string') return openReview(g); }
   AN = { start: W.fens[0], moves: W.ucis, flip: W.flipped }; go('analyze');
