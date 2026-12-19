@@ -1059,10 +1059,12 @@ function renderHome() {
     mc('bookb', '<path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14"/>', 'Openings', '100 openings · ' + mast + ' lines mastered') +
     mc('coach', '<path d="M4 5h16v11H9l-5 4z"/>', 'Play coach', 'Every move rated') +
  mc('extra', '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>', 'Endgames & more', 'Endgame trainer · board style · backup') +
+ mc('spect', '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', 'Spectate on chess.com', 'Watch a friend’s game with ratings · computer only') +
     mc('bot', '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>', 'Play bot', 'Level 600 to 2600') + '</div>';
   $('bookb').onclick = () => { BK = null; pickOpenings(); };
   $('puzb').onclick = () => puzzleHome();
   $('extra').onclick = () => extraHome();
+  $('spect').onclick = () => watchHome('', 'drill');
   $('start').onclick = () => {
     const ready = dueList(), rest = POS.map(p => p.id).filter(id => !ready.includes(id)).sort((a, b) => rec(a).d - rec(b).d);
     const fresh = ready.filter(isNew), own = shuffle(fresh.filter(id => !BYID[id].gen)), gen = [...shuffle(fresh.filter(id => BYID[id].gen && BYID[id].theme === 'tactic')), ...shuffle(fresh.filter(id => BYID[id].gen && BYID[id].theme !== 'tactic'))];
@@ -1423,7 +1425,7 @@ function renderAnalyze() {
   $('astart').onclick = () => { AN = { start: STARTFEN, moves: [], flip: false }; renderAnalyze(); };
   $('aedit').onclick = () => startEdit(f);
   $('ascan').onclick = () => scanHome();
-  $('awatch').onclick = () => watchHome();
+  $('awatch').onclick = () => watchHome('', 'analyze');
   $('fenload').onclick = () => {
     const v = $('fenin').value.trim(); let ok = false;
     try { if (/^([pnbrqkPNBRQK1-8]+\/){7}[pnbrqkPNBRQK1-8]+ [wb]/.test(v)) { const b = parseFen(v); if (b.filter(x => x === 'K').length === 1 && b.filter(x => x === 'k').length === 1) { RU.setFen(v); RU.legalList(); ok = true; } } } catch (e) {}
@@ -2446,14 +2448,15 @@ async function scVideo(file, T, onProg) {               // step through a screen
    so it tells a spectator who is winning but is no use to the person playing. ---------- */
 let WL = null;
 const watchOK = () => !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
-function watchHome(note) {
-  view = 'watchhome'; token++; Engine.cancelAll(); G.interactive = false; showBoard(false); scrollTo(0, 0);
+let WFROM = 'analyze';
+function watchHome(note, from) {
+  if (from) WFROM = from; view = 'watchhome'; token++; Engine.cancelAll(); G.interactive = false; showBoard(false); scrollTo(0, 0);
   panel.innerHTML = '<div class="row"><button class="btn" id="wback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>Watch a game live</b></div>' +
-    '<div class="mut">Share the browser tab or window showing a friend’s game. chess.fun follows the board and shows who’s winning and how good each move was.</div>' +
+    '<div class="mut">Open your friend’s game on chess.com in another tab, then share that tab here. chess.fun follows the board and shows who’s winning and how good each move was. It works with Lichess and other chess sites too.</div>' +
     '<div class="card" style="display:grid;gap:6px"><h3>Fair-play rules built in</h3><div class="mut">• Everything you see runs <b>one move behind</b> the real game: the board, the eval bar and the ratings. So each move appears already rated.<br>• “What was best” for a move unlocks one move after it appears.<br>• Nothing is ever shown about the move to be played next.<br>• The full review unlocks when you stop watching.<br>Only watch other people’s games, and keep what you see to yourself until the game is over.</div></div>' +
     (watchOK() ? '<button class="btn go big" id="wgo">Choose a tab or window to watch</button>' : '<div class="pzwhy">This needs a computer browser (Chrome, Edge or Firefox). Phones and tablets don’t allow websites to see the screen. On a phone, use Scan a screenshot.</div>') +
     (note ? '<div class="pzwhy">' + esc(note) + '</div>' : '');
-  $('wback').onclick = () => go('analyze'); if ($('wgo')) $('wgo').onclick = watchStart;
+  $('wback').onclick = () => go(WFROM); if ($('wgo')) $('wgo').onclick = watchStart;
 }
 async function watchStart() {
   let stream; try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 8 }, audio: false }); } catch (e) { return watchHome('Sharing was cancelled.'); }
@@ -2533,7 +2536,7 @@ function wPaint(statusOnly) {
     (n ? '<div class="card wml">' + ml + '</div><div class="mut">Tap a move to see what was best. That unlocks one move after it appears.</div>' : '') +
     '<div class="row"><button class="btn go grow" id="wstop"' + (real ? '' : ' disabled') + '>Stop & open full review</button></div>' +
     (W.T && W.T.taught ? '<div class="mut">Piece style learned from this game’s starting position.</div>' : '');
-  $('wback').onclick = () => { watchStop(false); go('analyze'); }; $('wstop').onclick = () => watchStop(true);
+  $('wback').onclick = () => { watchStop(false); go(WFROM); }; $('wstop').onclick = () => watchStop(true);
   if ($('wlive')) $('wlive').onclick = () => { W.peek = null; wPaint(); };
   panel.querySelectorAll('.wm:not([disabled])').forEach(b => b.onclick = () => { const i = +b.dataset.i; W.peek = W.peek === i ? null : i; wPaint(); });
   const box = panel.querySelector('.wml'); if (box && W.peek == null) box.scrollTop = box.scrollHeight;
