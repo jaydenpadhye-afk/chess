@@ -327,6 +327,20 @@ body:not(.classicboard) .sq.l .co{color:#44648a}body:not(.classicboard) .sq.d .c
 body:not(.classicboard) .mini i.l{background:#c9d9e8}body:not(.classicboard) .mini i.d{background:#54779a}
 body:not(.classicboard) .boardbox::before{content:"";position:absolute;inset:0;z-index:7;pointer-events:none;border-radius:inherit;background:linear-gradient(160deg,#ffffff1c,transparent 35%,transparent 70%,#38c8f514)}
 
+/* simple stats */
+.wdl{display:flex;height:14px;border-radius:99px;overflow:hidden;background:#16222e;gap:2px}.wdl i{display:block;min-width:0;transition:flex .4s}.wdl .w{background:var(--green)}.wdl .d{background:#8ea3b6}.wdl .l{background:var(--bad)}
+.wdlk{display:flex;justify-content:space-between;font-size:13px;color:var(--mut)}.wdlk b{font:800 16px ui-monospace,Menlo,monospace;color:var(--ink)}.wdlk b.up{color:var(--green2)}.wdlk b.down{color:var(--bad)}
+.mrow{display:grid;grid-template-columns:26px 92px 1fr 40px;gap:10px;align-items:center;width:100%;text-align:left;padding:7px 6px;border-radius:10px;transition:background .15s}
+.mrow:not(:disabled):hover,.mrow.open{background:#38c8f514}.mrow:disabled{opacity:.4}
+.mb{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:900;font-size:12px}
+.ml{font-size:14px;font-weight:700}.mbar{height:8px;border-radius:9px;background:#16222e;overflow:hidden}.mbar i{display:block;height:100%;border-radius:9px;transition:width .5s cubic-bezier(.2,.8,.2,1)}
+.mrow b{font:800 15px ui-monospace,Menlo,monospace;text-align:right}
+.mdet{display:flex;align-items:center;gap:10px;padding:2px 6px 8px 42px;font-size:13px;color:var(--mut);animation:rise .2s}.mdet span{flex:1}.mdet .btn{min-height:34px;padding:0 12px;font-size:13px}
+.stiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stile{background:linear-gradient(180deg,#101b27,#0b131c);border:1px solid var(--line);border-radius:14px;padding:12px 6px;text-align:center;transition:transform .12s,border-color .2s,box-shadow .2s}
+.stile:hover{transform:translateY(-2px);border-color:#38c8f599;box-shadow:0 0 18px #38c8f530}
+.stile b{display:block;font:900 20px/1.2 ui-monospace,Menlo,monospace;color:var(--ink)}.stile span{font-size:10.5px;text-transform:uppercase;letter-spacing:.7px;color:var(--mut)}
+
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -1254,21 +1268,42 @@ function renderList() {
 }
 
 /* ---------- stats ---------- */
+let STF = 'all', STOPEN = null;
 function renderStats() {
   view = 'stats'; showBoard(false);
-  const c = counts(), by = {};
-  for (const p of POS) { if (p.gen) continue; const t = by[p.theme] = by[p.theme] || { n: 0, s: 0, pos: 0, g: new Set() }; const r = rec(p.id); t.pos++; t.g.add(gameOf(p.id)); t.n += r.n || 0; t.s += r.s || 0; }
-  const rows = Object.keys(THEMES).filter(k => by[k]).map(k => ({ k, ...by[k], pct: by[k].s ? Math.round(100 * by[k].n / by[k].s) : null })).sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101));
-  panel.innerHTML = '<h2>Your stats</h2>' + skillCardHtml() + insightsHtml() +
-    '<div class="stats3"><div class="stat"><b>' + c.mast + '/' + POS.length + '</b><span>mastered</span></div><div class="stat"><b>' + (c.acc === null ? '–' : c.acc + '%') + '</b><span>first-try right</span></div><div class="stat"><b>' + (c.nw + c.due) + '</b><span>ready now</span></div></div>' +
-    '<div>' + barHtml() + '</div>' +
-    '<div class="card" style="display:grid;gap:12px"><h3>By theme · solved without hints</h3>' +
-    rows.map(r => '<div class="trow"><span><b>' + esc(THEMES[r.k][0]) + '</b> <span class="mut">· ' + r.pos + ' positions · vs ' + esc([...r.g].slice(0, 3).join(', ')) + (r.g.size > 3 ? ' +' + (r.g.size - 3) : '') + '</span></span><b>' + (r.pct === null ? '–' : r.pct + '%') + '</b><div class="prog"><i style="width:' + (r.pct || 0) + '%;background:' + (r.pct === null ? 'transparent' : r.pct < 50 ? 'var(--bad)' : r.pct < 80 ? 'var(--hint)' : 'var(--green)') + '"></i></div></div>').join('') +
-    '<div class="mut">Weakest themes are listed first. A dash means you haven’t drilled that theme yet.</div></div>' +
-    (() => { let k = 0, kt = 0; for (const p of POS) { const r = rec(p.id); k += r.k || 0; kt += r.kt || 0; } return '<div class="card trow"><span><b>Safety checks</b> <span class="mut">· found every enemy check</span></span><b>' + (kt ? Math.round(100 * k / kt) + '%' : '–') + '</b><div class="prog"><i style="width:' + (kt ? 100 * k / kt : 0) + '%"></i></div></div>'; })() +
+  const c = counts(), isBot = g => /^(bot|coach)-/.test(g.opp || ''), ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
+  const games = GAMES.filter(g => g.me && (STF === 'all' || (STF === 'bot') === isBot(g)));
+  let W = 0, D = 0, L = 0, total = 0, reviewed = 0; const cnt = {}, where = {};
+  for (const g of games) {
+    const r = g.result; if (r === '1/2-1/2') D++; else if (r === '1-0' || r === '0-1') ((r === '1-0') === (g.me === 'w') ? W++ : L++);
+    const cls = (REVIEWS[g.id] && REVIEWS[g.id].cls) || g.cls || []; if (cls.filter(Boolean).length) reviewed++;
+    cls.forEach((x, k) => { if (!x || (k % 2 === 0) !== (g.me === 'w')) return; cnt[x] = (cnt[x] || 0) + 1; total++; (where[x] = where[x] || { n: new Set() }).n.add(g.id); where[x].g = g.id; where[x].k = k; });
+  }
+  const dec = W + D + L, wr = dec ? Math.round(100 * (W + D / 2) / dec) : null, max = Math.max(1, ...ORDER.map(k => cnt[k] || 0));
+  const L60 = SK.log.slice(-60), pts = [800].concat(L60.map(x => x[3])), lo = Math.min(...pts) - 10, hi = Math.max(...pts) + 10;
+  const lines = pickedLines().filter(i => BDECK.p && BDECK.p[i] && BDECK.p[i].done).length, solved = Object.values(PS.done).filter(x => x === 1).length;
+  const tile = (id, big, small) => '<button class="stile" id="' + id + '"><b>' + big + '</b><span>' + small + '</span></button>';
+  panel.innerHTML = '<h2>Stats</h2>' +
+    '<div class="hud"><div><b>' + SK.r + '</b><span>Skill rating</span></div><div><b>' + PS.r + '</b><span>Puzzle rating</span></div><div><b>' + (wr === null ? '–' : wr + '%') + '</b><span>Win rate</span></div></div>' +
+    (pts.length > 2 ? '<svg class="spark" viewBox="0 -2 100 34" preserveAspectRatio="none"><polyline points="' + pts.map((v, i) => (100 * i / (pts.length - 1)).toFixed(1) + ',' + (30 - 28 * (v - lo) / (hi - lo)).toFixed(1)).join(' ') + '"/></svg>' : '') +
+    '<div class="thchips" id="stf">' + [['all', 'All games'], ['people', 'vs people'], ['bot', 'vs bot & coach']].map(x => '<button class="' + (STF === x[0] ? 'on' : '') + '" data-f="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>' +
+    '<div class="card" style="display:grid;gap:8px"><div class="row"><h3 class="grow">Results</h3><span class="mut">' + dec + (dec === 1 ? ' game' : ' games') + '</span></div>' +
+      (dec ? '<div class="wdl"><i class="w" style="flex:' + W + '"></i><i class="d" style="flex:' + D + '"></i><i class="l" style="flex:' + L + '"></i></div><div class="wdlk"><span><b class="up">' + W + '</b> won</span><span><b>' + D + '</b> drawn</span><span><b class="down">' + L + '</b> lost</span></div>' : '<div class="mut">No finished games here yet.</div>') + '</div>' +
+    '<div class="card" style="display:grid;gap:4px"><div class="row"><h3 class="grow">Your moves</h3><span class="mut">' + total + ' moves · ' + reviewed + ' reviewed ' + (reviewed === 1 ? 'game' : 'games') + '</span></div>' +
+      (total ? ORDER.map(k => { const n = cnt[k] || 0, C = CLS[k], op = STOPEN === k && n;
+        return '<button class="mrow' + (op ? ' open' : '') + '" data-k="' + k + '"' + (n ? '' : ' disabled') + '><span class="mb" style="background:' + C[1] + '">' + (k === 'book' ? '≡' : C[0]) + '</span><span class="ml">' + C[2] + '</span><span class="mbar"><i style="width:' + (100 * n / max) + '%;background:' + C[1] + '"></i></span><b>' + n + '</b></button>' +
+          (op ? '<div class="mdet"><span>' + (100 * n / total).toFixed(1) + '% of your moves · in ' + where[k].n.size + (where[k].n.size === 1 ? ' game' : ' games') + '</span><button class="btn" data-see="' + k + '">Show me one</button></div>' : ''); }).join('')
+        : '<div class="mut">Open a game in the Games tab to review it. Its moves get counted here.</div>') + '</div>' +
+    '<div class="stiles">' + tile('st_pz', solved, 'Puzzles solved') + tile('st_pa', PS.n ? Math.round(100 * PS.ok / PS.n) + '%' : '–', 'Puzzle accuracy') + tile('st_rush', PS.rushBest, 'Rush best') +
+      tile('st_dr', c.mast + '/' + POS.length, 'Drills mastered') + tile('st_ln', lines, 'Lines mastered') + tile('st_sk', PS.bestStreak, 'Best streak') + '</div>' +
     '<div class="row"><button class="btn" id="sndt">Sound: ' + (soundOn ? 'on' : 'off') + '</button><button class="btn" id="browse">All positions</button><button class="btn" id="sft">Safety check: ' + (safetyOn ? 'on' : 'off') + '</button></div>' +
     '<div class="row"><button class="btn warn" id="reset">Reset my progress</button></div>';
   $('browse').onclick = renderList;
+  panel.querySelectorAll('#stf button').forEach(b => b.onclick = () => { STF = b.dataset.f; STOPEN = null; renderStats(); });
+  panel.querySelectorAll('.mrow').forEach(b => b.onclick = () => { STOPEN = STOPEN === b.dataset.k ? null : b.dataset.k; renderStats(); });
+  panel.querySelectorAll('[data-see]').forEach(b => b.onclick = e => { e.stopPropagation(); const w = where[b.dataset.see], g = GAMES.find(x => x.id === w.g); if (!g) return; openReview(g); setTimeout(() => { if (RV && RV.g === g) { RV.k = w.k + 1; drawReview(); } }, 80); });
+  $('st_pz').onclick = $('st_pa').onclick = $('st_rush').onclick = $('st_sk').onclick = () => puzzleHome();
+  $('st_dr').onclick = renderList; $('st_ln').onclick = () => { BK = null; pickOpenings(); };
   $('sndt').onclick = () => { soundOn = !soundOn; try { localStorage.setItem('mistakeDrills.sound', soundOn ? '1' : '0'); } catch (e) {} if (soundOn) sfx('move'); renderStats(); };
   $('sft').onclick = () => { safetyOn = !safetyOn; try { localStorage.setItem('mistakeDrills.safety', safetyOn ? '1' : '0'); } catch (e) {} renderStats(); };
   $('reset').onclick = e => {
