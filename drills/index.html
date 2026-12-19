@@ -1430,7 +1430,7 @@ function rate(pre, post, uci, fenAfter, prevBad, ctx) {
   if (!pre || !post) return null;
   const loss = winp(pre.score) - winp(-post.score), isBest = uci === pre.pv[0] || loss <= 0.6;
   if (inBook(fenAfter)) return 'book';
-  if (ctx && ctx.fenBefore && loss <= 2 && winp(-post.score) >= 48 && winp(pre.score) <= 97 && isSac(ctx.fenBefore, uci, fenAfter)) return 'brilliant';
+  if (ctx && ctx.fenBefore && (!post.depth || post.depth >= 14) && (!pre.depth || pre.depth >= 14) && loss <= 2 && winp(-post.score) >= 48 && winp(pre.score) <= 97 && isSac(ctx.fenBefore, uci, fenAfter)) return 'brilliant';
   if (ctx && uci === pre.pv[0] && pre.second && winp(pre.score) >= 35 && winp(pre.score) - winp(pre.second.score) >= 12 && uci.slice(2, 4) !== ctx.prevTo) return 'great';
   if (isBest) return 'best';
   if (loss <= 2.5) return 'excellent';
