@@ -345,6 +345,10 @@ body:not(.classicboard) .boardbox::before{content:"";position:absolute;inset:0;z
 .wml .n{color:var(--mut)}.wm{display:inline-flex;align-items:center;gap:4px;font-weight:700}
 .wm i{font-style:normal;min-width:18px;height:18px;border-radius:9px;display:inline-grid;place-items:center;color:#fff;font-size:10px;font-weight:900;padding:0 3px}.wm i.pend{background:#24364a;color:var(--mut)}
 
+.wm{background:none;color:var(--ink);padding:2px 4px;border-radius:7px}.wm:not(:disabled){cursor:pointer}.wm:not(:disabled):hover,.wm.on{background:#38c8f522}.wm small{font-size:10.5px;color:var(--mut);font-weight:700}
+.wside{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:baseline}.wside .wsbar{grid-column:1/-1;height:10px;border-radius:9px;background:#1b1b1b;border:1px solid var(--line);overflow:hidden}
+.wsbar i{display:block;height:100%;background:#f3f6f9;transition:width .5s cubic-bezier(.2,.8,.2,1)}.wside b{font-size:17px}.wside span{font-size:12px;color:var(--mut)}.wside.draw b{color:var(--cy)}
+
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -2444,7 +2448,7 @@ function watchHome(note) {
   view = 'watchhome'; token++; Engine.cancelAll(); G.interactive = false; showBoard(false); scrollTo(0, 0);
   panel.innerHTML = '<div class="row"><button class="btn" id="wback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>Watch a game live</b></div>' +
     '<div class="mut">Share the browser tab or window showing a friend’s game. chess.fun follows the board and shows who’s winning and how good each move was.</div>' +
-    '<div class="card" style="display:grid;gap:6px"><h3>Fair-play rules built in</h3><div class="mut">• The eval bar and ratings are always <b>one move behind</b>.<br>• No best-move arrows and no hints, ever, while watching.<br>• The full review unlocks when you stop watching.<br>Only watch other people’s games, and keep what you see to yourself until the game is over.</div></div>' +
+    '<div class="card" style="display:grid;gap:6px"><h3>Fair-play rules built in</h3><div class="mut">• Ratings and the who’s-winning strip are always <b>one move behind</b>.<br>• “What was best” for a move unlocks only after that same player has moved again.<br>• Nothing is ever shown about the move to be played next.<br>• The full review unlocks when you stop watching.<br>Only watch other people’s games, and keep what you see to yourself until the game is over.</div></div>' +
     (watchOK() ? '<button class="btn go big" id="wgo">Choose a tab or window to watch</button>' : '<div class="pzwhy">This needs a computer browser (Chrome, Edge or Firefox). Phones and tablets don’t allow websites to see the screen. On a phone, use Scan a screenshot.</div>') +
     (note ? '<div class="pzwhy">' + esc(note) + '</div>' : '');
   $('wback').onclick = () => go('analyze'); if ($('wgo')) $('wgo').onclick = watchStart;
@@ -2452,7 +2456,7 @@ function watchHome(note) {
 async function watchStart() {
   let stream; try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 8 }, audio: false }); } catch (e) { return watchHome('Sharing was cancelled.'); }
   const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.srcObject = stream; try { await v.play(); } catch (e) {}
-  view = 'watch'; const my = ++token; Engine.cancelAll(); showBoard(true); $('evalbar').style.display = ''; setBar(null); scrollTo(0, 0);
+  view = 'watch'; const my = ++token; Engine.cancelAll(); showBoard(true); setBar(null); $('evalbar').style.display = 'none'; scrollTo(0, 0);
   WL = { my, stream, v, c: document.createElement('canvas'), T: SCT || SCT0, box: null, flipped: false, fens: [], ucis: [], sans: [], ev: [], cls: [], miss: 0, lastP: '', unsure: false, over: false, games: 0, status: 'Looking for a chess board…' };
   stream.getVideoTracks()[0].onended = () => { if (WL && WL.my === my) watchStop(WL.ucis.length > 0); };
   setPos(STARTFEN, { flip: false }); WL.timer = setInterval(watchTick, 450); wPaint();
@@ -2483,36 +2487,56 @@ function watchTick() {
       return; }
     if (!W.ucis.length) W.fens[0] = hit[0];
     for (const m of hit[1]) { W.ucis.push(m.uci); W.sans.push(m.san); W.fens.push(m.f); wEval(W.fens.length - 1); }
-    W.lastP = P; W.miss = 0; W.status = ''; RU.setFen(W.fens[W.fens.length - 1]); W.over = !RU.legalList().length; sfx(/x/.test(hit[1][hit[1].length - 1].san) ? 'capture' : 'move'); wPaint();
+    W.lastP = P; W.miss = 0; W.status = ''; W.peek = null; RU.setFen(W.fens[W.fens.length - 1]); W.over = !RU.legalList().length; sfx(/x/.test(hit[1][hit[1].length - 1].san) ? 'capture' : 'move'); wPaint();
   } finally { W.busy = false; }
 }
 function wEval(i) {
   const W = WL, g = W.games; if (W.ev[i]) return; W.ev[i] = 'wait';
-  Engine.analyse(W.fens[i], 1200, null, { tag: 'watch' }).then(r => { if (WL !== W || W.games !== g || !r) return; W.ev[i] = r;
+  Engine.analyse(W.fens[i], 1500, null, { tag: 'watch', multipv: 10 }).then(r => { if (WL !== W || W.games !== g || !r) return; W.ev[i] = r;
     for (const j of [i - 1, i]) if (j >= 0 && W.ucis[j] && typeof W.ev[j] === 'object' && typeof W.ev[j + 1] === 'object' && !W.cls[j]) W.cls[j] = rate(W.ev[j], W.ev[j + 1], W.ucis[j], W.fens[j + 1], j > 0 && isBad(W.cls[j - 1]), { fenBefore: W.fens[j], prevTo: j > 0 ? W.ucis[j - 1].slice(2, 4) : null });
+    if (pieceCount(W.fens[i]) <= 7) tbCheck(W.fens[i]).then(() => { if (WL === W) wPaint(); });
     wPaint(); });
 }
+/* where the played move sat in the engine's ranked list (1 = its first choice); null when it was outside the top 10 */
+function wRank(W, i) { const e = W.ev[i]; if (!e || typeof e !== 'object') return null; if (e.pv && e.pv[0] === W.ucis[i]) return 1; if (!e.multi) return null; for (const k in e.multi) if (e.multi[k].pv && e.multi[k].pv[0] === W.ucis[i]) return +k; return 0; }
+function wSide(W, i) {                                   // a plain verdict instead of an eval bar
+  const e = W.ev[i], f = W.fens[i]; if (!e || typeof e !== 'object') return null;
+  const a = parseFen(f).filter(Boolean).map(p => p.toLowerCase()).filter(p => p !== 'k'), t = TB.get(f);
+  if ((t && t.cat === 'draw') || !a.length || (a.length === 1 && 'bn'.includes(a[0])) || wrongBishopDraw(f)) return ['Dead draw', 'draw', 50];
+  const wp = f.split(' ')[1] === 'w' ? winp(e.score) : 100 - winp(e.score);
+  return wp >= 75 ? ['White is winning', 'w', 92] : wp >= 60 ? ['White is better', 'w', 68] : wp > 40 ? ['Even', 'draw', 50] : wp > 25 ? ['Black is better', 'b', 32] : ['Black is winning', 'b', 8];
+}
 function wPaint(statusOnly) {
-  const W = WL; if (!W || view !== 'watch') return; const n = W.ucis.length, L = n - 1, show = W.over ? n : L;      // "show" = newest position whose evaluation may be displayed
-  if (!statusOnly && W.fens.length) { const u = W.ucis[L]; setPos(W.fens[n], { flip: W.flipped, last: u ? [u.slice(0, 2), u.slice(2, 4)] : [] }); G.interactive = false;
-    const e = show >= 0 ? W.ev[show] : null; if (e && typeof e === 'object') setBar(e, W.fens[show].split(' ')[1]); else setBar(null); }
-  $('turnline').textContent = n ? (W.over ? 'Game over' : 'Bar and ratings are one move behind') : '';
+  const W = WL; if (!W || view !== 'watch') return; const n = W.ucis.length, L = n - 1, show = W.over ? n : L;      // "show" = newest position whose verdict may be displayed
+  const rated = i => (W.over || i <= L - 1) && W.cls[i], bestOK = i => (W.over || i <= L - 2) && typeof W.ev[i] === 'object' && W.ev[i].pv && W.ev[i].pv[0];   // ratings one move behind; "what was best" only after that player has moved again
+  if (W.peek != null && !bestOK(W.peek)) W.peek = null;
+  if (!statusOnly && W.fens.length) {
+    if (W.peek != null) { const u = W.ucis[W.peek], b = W.ev[W.peek].pv[0]; setPos(W.fens[W.peek], { flip: W.flipped, last: [u.slice(0, 2), u.slice(2, 4)], arrows: b !== u ? [[b, 'g']] : [] }); }
+    else { const u = W.ucis[L]; setPos(W.fens[n], { flip: W.flipped, last: u ? [u.slice(0, 2), u.slice(2, 4)] : [] }); }
+    G.interactive = false; }
+  $('turnline').textContent = W.peek != null ? 'Looking back at move ' + (Math.floor(W.peek / 2) + 1) + ': green arrow = best, highlight = played' : n ? (W.over ? 'Game over' : 'Live') : '';
   const first = W.fens.length ? W.fens[0].split(' ')[1] : 'w'; let ml = '';
-  for (let i = 0; i < n; i++) { const ply = i + (first === 'b' ? 1 : 0), c = (W.over || i <= L - 1) ? W.cls[i] : null;
-    ml += (ply % 2 === 0 || i === 0 ? '<span class="n">' + (Math.floor(ply / 2) + 1) + (ply % 2 ? '…' : '.') + '</span>' : '') + '<span class="wm">' + esc(W.sans[i]) + (c ? '<i style="background:' + CLS[c][1] + '" title="' + CLS[c][2] + '">' + (c === 'book' ? '≡' : CLS[c][0]) + '</i>' : i === L && !W.over ? '<i class="pend">…</i>' : '') + '</span>'; }
-  const li = W.over ? L : L - 1, lc = li >= 0 ? W.cls[li] : null;
+  const rk = i => { const c = W.cls[i]; if (!c || c === 'book') return ''; const r = wRank(W, i); return r === 1 ? '' : r ? '<small>#' + r + '</small>' : r === 0 ? '<small>#10+</small>' : ''; };
+  for (let i = 0; i < n; i++) { const ply = i + (first === 'b' ? 1 : 0), c = rated(i) ? W.cls[i] : null;
+    ml += (ply % 2 === 0 || i === 0 ? '<span class="n">' + (Math.floor(ply / 2) + 1) + (ply % 2 ? '…' : '.') + '</span>' : '') + '<button class="wm' + (W.peek === i ? ' on' : '') + '" data-i="' + i + '"' + (bestOK(i) ? '' : ' disabled') + '>' + esc(W.sans[i]) + (c ? '<i style="background:' + CLS[c][1] + '" title="' + CLS[c][2] + '">' + (c === 'book' ? '≡' : CLS[c][0]) + '</i>' + rk(i) : i === L && !W.over ? '<i class="pend">…</i>' : '') + '</button>'; }
+  const li = W.over ? L : L - 1, lc = li >= 0 ? W.cls[li] : null, lr = lc && lc !== 'book' ? wRank(W, li) : null, sd = show >= 0 ? wSide(W, show) : null;
+  const pk = W.peek, pc = pk != null ? W.cls[pk] : null;
   panel.innerHTML = '<div class="row"><button class="btn" id="wback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b class="grow">Watching live</b><span class="rushclock" style="font-size:13px">● LIVE</span></div>' +
     (W.status ? '<div class="pzwhy">' + esc(W.status) + '</div>' : '') +
-    (lc ? '<div class="verdict info" style="animation:none"><span class="ic" style="background:' + CLS[lc][1] + ';color:#fff">' + (lc === 'book' ? '≡' : CLS[lc][0]) + '</span><span><span class="mv">' + esc(W.sans[li]) + '</span> ' + CLS[lc][2] + '</span></div>' : n ? '<div class="mut">Ratings appear one move after each move is played.</div>' : '') +
-    (n ? '<div class="card wml">' + ml + '</div>' : '') +
+    (sd ? '<div class="wside ' + sd[1] + '"><div class="wsbar"><i style="width:' + sd[2] + '%"></i></div><b>' + sd[0] + '</b><span>' + (W.over ? 'final position' : 'as of one move ago') + '</span></div>' : '') +
+    (pk != null ? '<div class="verdict info" style="animation:none"><span class="ic" style="background:' + (pc ? CLS[pc][1] : '#555') + ';color:#fff">' + (pc ? (pc === 'book' ? '≡' : CLS[pc][0]) : '·') + '</span><span><span class="mv">' + esc(W.sans[pk]) + '</span> ' + (pc ? CLS[pc][2] : '') + (W.ev[pk].pv[0] !== W.ucis[pk] ? ' · best was <span class="mv">' + esc(sanAt(W.fens[pk], W.ev[pk].pv[0])) + '</span>' : ' · that was the best move') + '</span></div><button class="btn" id="wlive">Back to the live board</button>'
+      : lc ? '<div class="verdict info" style="animation:none"><span class="ic" style="background:' + CLS[lc][1] + ';color:#fff">' + (lc === 'book' ? '≡' : CLS[lc][0]) + '</span><span><span class="mv">' + esc(W.sans[li]) + '</span> ' + CLS[lc][2] + (lr === 1 ? ' · the engine’s 1st choice' : lr ? ' · the engine’s ' + lr + (lr === 2 ? 'nd' : lr === 3 ? 'rd' : 'th') + ' choice' : lr === 0 ? ' · outside the engine’s top 10' : '') + '</span></div>' : n ? '<div class="mut">Ratings appear one move after each move is played.</div>' : '') +
+    (n ? '<div class="card wml">' + ml + '</div><div class="mut">Tap a move to see what was best. That unlocks once the same player has moved again.</div>' : '') +
     '<div class="row"><button class="btn go grow" id="wstop"' + (n ? '' : ' disabled') + '>Stop & open full review</button></div>' +
-    '<div class="mut">No best moves are shown while watching. ' + (W.T && W.T.taught ? 'Piece style learned from this game’s starting position.' : '') + '</div>';
+    (W.T && W.T.taught ? '<div class="mut">Piece style learned from this game’s starting position.</div>' : '');
   $('wback').onclick = () => { watchStop(false); go('analyze'); }; $('wstop').onclick = () => watchStop(true);
-  const box = panel.querySelector('.wml'); if (box) box.scrollTop = box.scrollHeight;
+  if ($('wlive')) $('wlive').onclick = () => { W.peek = null; wPaint(); };
+  panel.querySelectorAll('.wm:not([disabled])').forEach(b => b.onclick = () => { const i = +b.dataset.i; W.peek = W.peek === i ? null : i; wPaint(); });
+  const box = panel.querySelector('.wml'); if (box && W.peek == null) box.scrollTop = box.scrollHeight;
 }
 function watchStop(review, silent) {
   const W = WL; if (!W) return; WL = null; clearInterval(W.timer); try { W.stream.getTracks().forEach(t => t.stop()); } catch (e) {} Engine.cancelTag && Engine.cancelTag('watch');
-  if (silent) return; if (!review || !W.ucis.length) { if (view === 'watch') watchHome(W.ucis.length ? '' : 'Stopped watching.'); return; }
+  $('evalbar').style.display = ''; if (silent) return; if (!review || !W.ucis.length) { if (view === 'watch') watchHome(W.ucis.length ? '' : 'Stopped watching.'); return; }
   if (W.fens[0] === STARTFEN) { const pgn = W.sans.map((m, i) => (i % 2 ? '' : (i / 2 + 1) + '. ') + m).join(' '), g = importGame('[White "Watched game"]\n[Black "Watched game"]\n\n' + pgn + ' *', W.flipped ? 'b' : 'w'); if (typeof g !== 'string') return openReview(g); }
   AN = { start: W.fens[0], moves: W.ucis, flip: W.flipped }; go('analyze');
 }
