@@ -468,7 +468,7 @@ html.light .gcard{border-bottom:1px solid var(--line);border-radius:0}
   </section>
   <section class="panel" id="panel" aria-live="polite"></section>
 </main>
-<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span></div>
+<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 45</div>
 <div id="ghost"></div>
 <script>
 function makeEngine(){
@@ -3059,5 +3059,5 @@ if (new URLSearchParams(location.search).get('t')) window.__bk = () => ({ BK, BD
 go('drill');
 }
 </script>
-<script>if('serviceWorker' in navigator&&location.protocol==='https:'||location.hostname==='localhost'){navigator.serviceWorker&&navigator.serviceWorker.register('../sw.js',{scope:'../'}).then(function(){return navigator.serviceWorker.ready}).then(function(){var e=document.getElementById('offl');if(e)e.textContent=' · Saved for offline ✓'}).catch(function(){})}</script></body>
+<script>if('serviceWorker' in navigator&&location.protocol==='https:'||location.hostname==='localhost'){var had=!!(navigator.serviceWorker&&navigator.serviceWorker.controller);navigator.serviceWorker&&navigator.serviceWorker.addEventListener('controllerchange',function(){try{if(!had||sessionStorage.getItem('cfUpd'))return;sessionStorage.setItem('cfUpd','1')}catch(e){return}if(document.body.classList.contains('athome'))location.reload()});navigator.serviceWorker&&navigator.serviceWorker.register('../sw.js',{scope:'../',updateViaCache:'none'}).then(function(){return navigator.serviceWorker.ready}).then(function(){var e=document.getElementById('offl');if(e)e.textContent=' · Saved for offline ✓'}).catch(function(){})}</script></body>
 </html>
