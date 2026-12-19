@@ -1,62 +1,8 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Chess training</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><meta name="theme-color" content="#2b2926"><meta name="apple-mobile-web-app-capable" content="yes">
-<style>
-*{box-sizing:border-box}
-html,body{margin:0;min-height:100%;background:#211f1d;color:#f3f2f0;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
-main{max-width:860px;margin:0 auto;padding:48px 16px;min-height:100vh;display:flex;flex-direction:column;justify-content:center}
-h1{font-size:clamp(28px,6vw,44px);font-weight:800;letter-spacing:-.5px;margin:0 0 6px;text-align:center}
-p.sub{color:#a8a6a1;text-align:center;margin:0 0 32px}
-.grid{display:grid;gap:16px}
-@media(min-width:700px){.grid{grid-template-columns:1fr 1fr}}
-a.card{display:block;text-decoration:none;color:inherit;background:#34322e;border:2px solid #4a4844;border-radius:18px;padding:26px 22px;transition:transform .18s cubic-bezier(.2,.8,.2,1),border-color .18s,box-shadow .18s,background .18s}
-a.card:hover,a.card:focus-visible{transform:translateY(-6px) scale(1.02);border-color:var(--c);box-shadow:0 16px 36px #0008,0 0 0 4px color-mix(in srgb,var(--c) 25%,transparent);background:#3b3935;outline:none}
-a.card:active{transform:scale(.98)}
-.ic{width:64px;height:64px;border-radius:16px;background:var(--c);display:grid;place-items:center;font-size:40px;color:#1b1505;margin-bottom:14px;transition:transform .25s}
-a.card:hover .ic{transform:rotate(-8deg) scale(1.08)}
-h2{margin:0 0 6px;font-size:24px;font-weight:800}
-.card p{margin:0 0 14px;color:#c9c7c2}
-ul{margin:0 0 18px;padding-left:18px;color:#a8a6a1;font-size:14.5px}
-.go{display:inline-block;font-weight:800;color:var(--c)}
-.go::after{content:" →";display:inline-block;transition:transform .18s}
-a.card:hover .go::after{transform:translateX(6px)}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
-
-html,body{background:#070b11!important}
-body::before{content:"";position:fixed;inset:-44px;z-index:0;pointer-events:none;background:radial-gradient(60vw 50vh at 10% -5%,#38c8f522,transparent 70%),radial-gradient(55vw 50vh at 100% 105%,#4ade801c,transparent 70%),linear-gradient(#ffffff07 1px,transparent 1px) 0 0/44px 44px,linear-gradient(90deg,#ffffff07 1px,transparent 1px) 0 0/44px 44px;animation:gm 30s linear infinite}
-@keyframes gm{to{transform:translate(44px,44px)}}
-main{position:relative;z-index:1}
-h1{background:linear-gradient(90deg,#fff,#8fe3ff 60%,#4ade80);-webkit-background-clip:text;background-clip:text;color:transparent}
-a.card{--mx:50%;--my:50%;background:rgba(18,27,38,.72)!important;border:1px solid #38c8f533!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);position:relative;overflow:hidden;transform-style:preserve-3d;box-shadow:0 10px 40px #0009,inset 0 1px 0 #ffffff0d}
-a.card::after{content:"";position:absolute;inset:0;background:radial-gradient(260px circle at var(--mx) var(--my),color-mix(in srgb,var(--c) 30%,transparent),transparent 65%);opacity:0;transition:opacity .25s;pointer-events:none}
-a.card:hover::after{opacity:1}
-a.card:hover,a.card:focus-visible{background:rgba(22,34,48,.8)!important;box-shadow:0 20px 50px #000b,0 0 40px color-mix(in srgb,var(--c) 35%,transparent)!important}
-.ic{box-shadow:0 0 24px color-mix(in srgb,var(--c) 60%,transparent)}
-</style>
-</head>
-<body>
-<main>
-  <h1>Chess training</h1>
-  <p class="sub">Pick what you want to work on.</p>
-  <div class="grid">
-    <a class="card" href="openings/" style="--c:#f0b84a">
-      <div class="ic">♞</div>
-      <h2>Opening Lab</h2>
-      <p>Learn and test the first moves of the game.</p>
-      <ul><li>100 openings, 193 lines</li><li>Learn mode and Best Move mode</li><li>Lines ranked from most to least common</li></ul>
-      <span class="go">Open Opening Lab</span>
-    </a>
-    <a class="card" href="drills/" style="--c:#81b64c">
-      <div class="ic">♚</div>
-      <h2>Mistake drills</h2>
-      <p>Fix the mistakes from your own games.</p>
-      <ul><li>Drills with tries, hints and Stockfish</li><li>Game review and play-on against a bot</li><li>Analysis board and weakness report</li></ul>
-      <span class="go">Open Mistake drills</span>
-    </a>
-  </div>
-<p id="offl" style="text-align:center;color:#a8a6a1;font-size:14px;margin-top:24px">Open once with internet to save it for offline use.</p></main>
-<script>if('serviceWorker' in navigator&&location.protocol==='https:'||location.hostname==='localhost'){navigator.serviceWorker&&navigator.serviceWorker.register('sw.js',{scope:''}).then(function(){return navigator.serviceWorker.ready}).then(function(){var e=document.getElementById('offl');if(e)e.textContent='✓ Saved on this device: works offline, Stockfish included.'}).catch(function(){})}</script><script>document.querySelectorAll('a.card').forEach(function(c){c.addEventListener('pointermove',function(e){var r=c.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;c.style.setProperty('--mx',x+'px');c.style.setProperty('--my',y+'px');if(matchMedia('(hover:hover)').matches)c.style.transform='perspective(900px) rotateX('+((y/r.height-.5)*-7)+'deg) rotateY('+((x/r.width-.5)*9)+'deg) translateY(-6px)'});c.addEventListener('pointerleave',function(){c.style.transform=''})});</script></body>
-</html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>chess.fun</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><meta name="theme-color" content="#070b11">
+<meta http-equiv="refresh" content="0;url=drills/">
+<style>html,body{background:#070b11;color:#8ea3b6;font-family:system-ui,sans-serif;display:grid;place-items:center;height:100%;margin:0}a{color:#38c8f5}</style></head>
+<body><p>Opening <a href="drills/">chess.fun</a>…</p>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{scope:'./'}).catch(function(){});location.replace('drills/');</script>
+</body></html>
