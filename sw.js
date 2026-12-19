@@ -1,6 +1,7 @@
 /* Offline helper: keeps a copy of both apps and the Stockfish engine on the device.
-   Pages load from the saved copy right away; when online, a fresh copy is fetched in the background for next time. */
-const CACHE = 'chess-offline-v15';
+   Pages: the newest version from the internet whenever it answers within 3 seconds, otherwise the saved copy (so it still opens offline).
+   Everything else (engine files, icons): the saved copy right away, refreshed in the background. */
+const CACHE = 'chess-offline-v16';
 const FILES = ['./', './index.html', './openings/', './openings/index.html', './drills/', './drills/index.html',
   './drills/stockfish-19-lite-single.js', './drills/stockfish-19-lite-single.wasm', './drills/stockfish-license.txt',
   './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
@@ -12,6 +13,13 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   const r = e.request; if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
+  const path = new URL(r.url).pathname, isPage = r.mode === 'navigate' || path.endsWith('/') || path.endsWith('.html');
+  if (isPage) { e.respondWith(caches.open(CACHE).then(async c => {
+    const saved = async () => await c.match(r, { ignoreSearch: true }) || await c.match(path.endsWith('/') ? path + 'index.html' : path, { ignoreSearch: true }) || await c.match('./index.html');
+    const net = fetch(r, { cache: 'no-store' }).then(res => { if (res && res.ok) c.put(r, res.clone()); return res && res.ok ? res : null; }).catch(() => null);
+    const first = await Promise.race([net, new Promise(done => setTimeout(() => done(null), 3000))]);
+    return first || await saved() || await net || new Response('Offline and not saved yet. Open this page once while online.', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+  })); return; }
   e.respondWith(caches.open(CACHE).then(async c => {
     const hit = await c.match(r, { ignoreSearch: true });
     const net = fetch(r).then(res => { if (res && res.ok) c.put(r, res.clone()); return res; }).catch(() => null);
