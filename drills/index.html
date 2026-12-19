@@ -341,6 +341,10 @@ body:not(.classicboard) .boardbox::before{content:"";position:absolute;inset:0;z
 .stile:hover{transform:translateY(-2px);border-color:#38c8f599;box-shadow:0 0 18px #38c8f530}
 .stile b{display:block;font:900 20px/1.2 ui-monospace,Menlo,monospace;color:var(--ink)}.stile span{font-size:10.5px;text-transform:uppercase;letter-spacing:.7px;color:var(--mut)}
 
+.wml{display:flex;flex-wrap:wrap;gap:4px 8px;max-height:150px;overflow:auto;font:14px ui-monospace,Menlo,monospace;align-content:flex-start}
+.wml .n{color:var(--mut)}.wm{display:inline-flex;align-items:center;gap:4px;font-weight:700}
+.wm i{font-style:normal;min-width:18px;height:18px;border-radius:9px;display:inline-grid;place-items:center;color:#fff;font-size:10px;font-weight:900;padding:0 3px}.wm i.pend{background:#24364a;color:var(--mut)}
+
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -1403,6 +1407,7 @@ function renderAnalyze() {
     (bookU ? '<button class="btn go" id="abook">Book move</button>' : '') + '<button class="btn" id="abest" disabled>Best move</button><button class="btn" id="aflip">Flip</button></div>' +
     ml + (over ? '' : '<button class="btn" id="aplay">▶ Play from here as ' + (turn === 'w' ? 'White' : 'Black') + '</button>') +
     '<div class="row"><button class="btn grow" id="aedit">✎ Set up a position</button><button class="btn grow" id="ascan">Scan a screenshot</button></div>' +
+    '<button class="btn" id="awatch">● Watch a game live</button>' +
     '<details><summary>Paste a position (FEN)</summary><div style="display:grid;gap:8px;margin-top:6px"><div class="row"><button class="btn" id="astart">Starting position</button></div><div class="mut">Or paste a FEN (on chess.com: Share → FEN):</div><input class="fen" id="fenin" placeholder="FEN"><div class="row"><button class="btn" id="fenload">Load FEN</button><span class="mut" id="fenmsg"></span></div></div></details>';
   const goK = kk => { AN.justMoved = kk === AN.k + 1; AN.k = kk; renderAnalyze(); };
   $('aprev').onclick = () => goK(k - 1); $('anext').onclick = () => goK(k + 1);
@@ -1412,6 +1417,7 @@ function renderAnalyze() {
   $('astart').onclick = () => { AN = { start: STARTFEN, moves: [], flip: false }; renderAnalyze(); };
   $('aedit').onclick = () => startEdit(f);
   $('ascan').onclick = () => scanHome();
+  $('awatch').onclick = () => watchHome();
   $('fenload').onclick = () => {
     const v = $('fenin').value.trim(); let ok = false;
     try { if (/^([pnbrqkPNBRQK1-8]+\/){7}[pnbrqkPNBRQK1-8]+ [wb]/.test(v)) { const b = parseFen(v); if (b.filter(x => x === 'K').length === 1 && b.filter(x => x === 'k').length === 1) { RU.setFen(v); RU.legalList(); ok = true; } } } catch (e) {}
@@ -2348,13 +2354,15 @@ function scRead(cv, T, box0, noFlip) {                                 // return
       white = Math.abs(s.lum - T.l['w' + W[0]]) - .5 * 255 * (W[1] - B[1]) < Math.abs(s.lum - T.l['b' + B[0]]); }
     [bk, bv, sv] = pick(white ? 'w' : 'b');
     kq[white ? 'w' : 'b'].push([(7 - (i >> 3)) * 8 + (i & 7), scCos(s.e, tm[(white ? 'w' : 'b') + 'k']), scCos(s.e, tm[(white ? 'w' : 'b') + 'q'])]);
-    if (bv < .42) return; if (bv - sv < .03 || bv < .55) low++; const r = i >> 3, f = i & 7; arr[(7 - r) * 8 + f] = white ? bk.toUpperCase() : bk; });
+    if (bv < (T.l && T.taught ? .6 : .42)) return; if (bv - sv < .03 || bv < .55) low++; const r = i >> 3, f = i & 7; arr[(7 - r) * 8 + f] = white ? bk.toUpperCase() : bk; });
   for (const col of ['w', 'b']) { const K = col === 'w' ? 'K' : 'k', Q = col === 'w' ? 'Q' : 'q', ks = kq[col].filter(x => arr[x[0]] === K);      // chess sense: each side has exactly one king
     if (!ks.length) { const c = kq[col].filter(x => arr[x[0]] === Q || arr[x[0]].toLowerCase() === 'b' || arr[x[0]].toLowerCase() === 'r').sort((a, b) => b[1] - a[1])[0]; if (c && c[1] > .5) arr[c[0]] = K; }
     else if (ks.length > 1) { ks.sort((a, b) => b[1] - a[1]); for (const x of ks.slice(1)) arr[x[0]] = Q; } }
-  const wk = arr.indexOf('K'), bkq = arr.indexOf('k'); let flipped = false;
-  if (!noFlip && wk >= 0 && bkq >= 0 && (wk >> 3) >= 4 && (bkq >> 3) <= 3) { const P = arr.map((p, i) => p === 'P' ? i >> 3 : -1).filter(x => x >= 0), p = arr.map((p, i) => p === 'p' ? i >> 3 : -1).filter(x => x >= 0);
-    const av = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 3.5; if (av(P) > av(p)) { arr.reverse(); flipped = true; } }
+  let flipped = false;
+  if (!noFlip) { const rk = ch => arr.map((p, i) => p === ch ? i >> 3 : -1).filter(x => x >= 0), av = a => a.reduce((x, y) => x + y, 0) / a.length;
+    const P = rk('P'), p = rk('p'), K = rk('K'), k = rk('k'); let sc = 0;
+    if (P.length && p.length) sc += av(p) - av(P); if (K.length && k.length) sc += .4 * (k[0] - K[0]);
+    if (sc < 0) { arr.reverse(); flipped = true; } }
   return { arr, low, flipped, box, n: arr.filter(Boolean).length };
 }
 function scLearn(cv) {                                   // a screenshot of the starting position teaches a new piece style
@@ -2369,7 +2377,7 @@ function scLearn(cv) {                                   // a screenshot of the 
   for (const p of 'nbrqk') { const fs = [...lay].map((x, i) => x === p ? i : -1).filter(i => i >= 0); T.t['b' + p] = avg(fs); T.t['w' + p] = avg(fs.map(i => 56 + i)); T.l['b' + p] = lumOf(fs); T.l['w' + p] = lumOf(fs.map(i => 56 + i)); }
   T.t.bp = avg([8, 9, 10, 11, 12, 13, 14, 15]); T.t.wp = avg([48, 49, 50, 51, 52, 53, 54, 55]); T.l.bp = lumOf([8, 9, 10, 11, 12, 13, 14, 15]); T.l.wp = lumOf([48, 49, 50, 51, 52, 53, 54, 55]);
   if (T.lw - T.lb < 25) return 'I couldn’t tell the white pieces from the black ones in that picture.';
-  return T;
+  T.taught = 1; return T;
 }
 function scanHome(note) {
   view = 'scan'; token++; Engine.cancelAll(); G.interactive = false; showBoard(false); scrollTo(0, 0);
@@ -2426,6 +2434,87 @@ async function scVideo(file, T, onProg) {               // step through a screen
   URL.revokeObjectURL(url); onProg(1, ucis.length);
   if (!ucis.length) return 'I found the board but couldn’t follow any moves. Make sure the board stays in the same place and isn’t covered.';
   return { fromStart, start, ucis, sans, flipped };
+}
+
+/* ---------- watch live (computer only): read a shared tab a few times a second. Eval bar and ratings run ONE MOVE BEHIND and no best move is ever shown,
+   so it tells a spectator who is winning but is no use to the person playing. ---------- */
+let WL = null;
+const watchOK = () => !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+function watchHome(note) {
+  view = 'watchhome'; token++; Engine.cancelAll(); G.interactive = false; showBoard(false); scrollTo(0, 0);
+  panel.innerHTML = '<div class="row"><button class="btn" id="wback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>Watch a game live</b></div>' +
+    '<div class="mut">Share the browser tab or window showing a friend’s game. chess.fun follows the board and shows who’s winning and how good each move was.</div>' +
+    '<div class="card" style="display:grid;gap:6px"><h3>Fair-play rules built in</h3><div class="mut">• The eval bar and ratings are always <b>one move behind</b>.<br>• No best-move arrows and no hints, ever, while watching.<br>• The full review unlocks when you stop watching.<br>Only watch other people’s games, and keep what you see to yourself until the game is over.</div></div>' +
+    (watchOK() ? '<button class="btn go big" id="wgo">Choose a tab or window to watch</button>' : '<div class="pzwhy">This needs a computer browser (Chrome, Edge or Firefox). Phones and tablets don’t allow websites to see the screen. On a phone, use Scan a screenshot.</div>') +
+    (note ? '<div class="pzwhy">' + esc(note) + '</div>' : '');
+  $('wback').onclick = () => go('analyze'); if ($('wgo')) $('wgo').onclick = watchStart;
+}
+async function watchStart() {
+  let stream; try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 8 }, audio: false }); } catch (e) { return watchHome('Sharing was cancelled.'); }
+  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.srcObject = stream; try { await v.play(); } catch (e) {}
+  view = 'watch'; const my = ++token; Engine.cancelAll(); showBoard(true); $('evalbar').style.display = ''; setBar(null); scrollTo(0, 0);
+  WL = { my, stream, v, c: document.createElement('canvas'), T: SCT || SCT0, box: null, flipped: false, fens: [], ucis: [], sans: [], ev: [], cls: [], miss: 0, lastP: '', unsure: false, over: false, games: 0, status: 'Looking for a chess board…' };
+  stream.getVideoTracks()[0].onended = () => { if (WL && WL.my === my) watchStop(WL.ucis.length > 0); };
+  setPos(STARTFEN, { flip: false }); WL.timer = setInterval(watchTick, 450); wPaint();
+}
+function wReset(arr) {
+  const W = WL, startP = STARTFEN.split(' ')[0], P = scPlace(arr); let cs = '';
+  if (arr[4] === 'K') { if (arr[7] === 'R') cs += 'K'; if (arr[0] === 'R') cs += 'Q'; } if (arr[60] === 'k') { if (arr[63] === 'r') cs += 'k'; if (arr[56] === 'r') cs += 'q'; }
+  W.unsure = P !== startP; W.fens = [P === startP ? STARTFEN : P + ' w ' + (cs || '-') + ' - 0 1']; W.ucis = []; W.sans = []; W.ev = []; W.cls = []; W.lastP = P; W.over = false; W.miss = 0; W.games++;
+  W.status = P === startP ? 'Board found. Waiting for the first move.' : 'Board found mid-game. Following from here.'; wEval(0); wPaint();
+}
+function watchTick() {
+  const W = WL; if (!W) return; if (view !== 'watch' || token !== W.my) return watchStop(false, true); if (W.busy || !W.v.videoWidth) return; W.busy = true;
+  try {
+    const k = Math.min(1, 1400 / Math.max(W.v.videoWidth, W.v.videoHeight)); W.c.width = Math.round(W.v.videoWidth * k); W.c.height = Math.round(W.v.videoHeight * k);
+    W.c.getContext('2d', { willReadFrequently: true }).drawImage(W.v, 0, 0, W.c.width, W.c.height);
+    const full = () => { let R = scRead(W.c, W.T); if (!R || R.n < 2 || !R.arr.includes('K') || !R.arr.includes('k')) return null;
+      const L = scLearn(W.c); if (typeof L !== 'string') { W.T = L; R = scRead(W.c, W.T) || R; }          // a starting position on screen teaches this site's piece style for the session
+      return R; };
+    if (!W.box) { const R = full(); if (!R) { W.status = 'Looking for a chess board…'; wPaint(true); return; } W.box = R.box; W.flipped = R.flipped; wReset(R.arr); return; }
+    const R = scRead(W.c, W.T, W.box, true); if (!R) return; if (W.flipped) R.arr.reverse(); const P = scPlace(R.arr);
+    if (P === W.lastP) { W.miss = 0; return; }
+    if (P === STARTFEN.split(' ')[0] && W.ucis.length >= 2) { W.status = 'New game started.'; return wReset(R.arr); }
+    const cur = W.fens[W.fens.length - 1], step = from => { RU.setFen(from); return RU.legalList().map(m => ({ uci: m.uci, san: m.san, f: after(from, m.uci) })); };
+    let hit = null; for (const f0 of (W.unsure && !W.ucis.length ? [cur, cur.replace(' w ', ' b ')] : [cur])) { const a = step(f0), one = a.find(m => m.f.split(' ')[0] === P);
+      if (one) { hit = [f0, [one]]; break; } for (const m1 of a) { const two = step(m1.f).find(m => m.f.split(' ')[0] === P); if (two) { hit = [f0, [m1, two]]; break; } } if (hit) break; }
+    if (!hit) { if (++W.miss > 14) { W.miss = 0; const R2 = full();                 // lost track: the board may have moved, or a different game is showing
+        if (R2 && (Math.abs(R2.box.x - W.box.x) > 4 || Math.abs(R2.box.s - W.box.s) > 4 || R2.n >= 2)) { const same = scPlace(W.flipped === R2.flipped ? R2.arr : R2.arr.slice().reverse()) === W.lastP; W.box = R2.box; if (!same) { W.flipped = R2.flipped; W.status = 'Picked the game up again from the current position.'; wReset(R2.arr); } } }
+      return; }
+    if (!W.ucis.length) W.fens[0] = hit[0];
+    for (const m of hit[1]) { W.ucis.push(m.uci); W.sans.push(m.san); W.fens.push(m.f); wEval(W.fens.length - 1); }
+    W.lastP = P; W.miss = 0; W.status = ''; RU.setFen(W.fens[W.fens.length - 1]); W.over = !RU.legalList().length; sfx(/x/.test(hit[1][hit[1].length - 1].san) ? 'capture' : 'move'); wPaint();
+  } finally { W.busy = false; }
+}
+function wEval(i) {
+  const W = WL, g = W.games; if (W.ev[i]) return; W.ev[i] = 'wait';
+  Engine.analyse(W.fens[i], 1200, null, { tag: 'watch' }).then(r => { if (WL !== W || W.games !== g || !r) return; W.ev[i] = r;
+    for (const j of [i - 1, i]) if (j >= 0 && W.ucis[j] && typeof W.ev[j] === 'object' && typeof W.ev[j + 1] === 'object' && !W.cls[j]) W.cls[j] = rate(W.ev[j], W.ev[j + 1], W.ucis[j], W.fens[j + 1], j > 0 && isBad(W.cls[j - 1]), { fenBefore: W.fens[j], prevTo: j > 0 ? W.ucis[j - 1].slice(2, 4) : null });
+    wPaint(); });
+}
+function wPaint(statusOnly) {
+  const W = WL; if (!W || view !== 'watch') return; const n = W.ucis.length, L = n - 1, show = W.over ? n : L;      // "show" = newest position whose evaluation may be displayed
+  if (!statusOnly && W.fens.length) { const u = W.ucis[L]; setPos(W.fens[n], { flip: W.flipped, last: u ? [u.slice(0, 2), u.slice(2, 4)] : [] }); G.interactive = false;
+    const e = show >= 0 ? W.ev[show] : null; if (e && typeof e === 'object') setBar(e, W.fens[show].split(' ')[1]); else setBar(null); }
+  $('turnline').textContent = n ? (W.over ? 'Game over' : 'Bar and ratings are one move behind') : '';
+  const first = W.fens.length ? W.fens[0].split(' ')[1] : 'w'; let ml = '';
+  for (let i = 0; i < n; i++) { const ply = i + (first === 'b' ? 1 : 0), c = (W.over || i <= L - 1) ? W.cls[i] : null;
+    ml += (ply % 2 === 0 || i === 0 ? '<span class="n">' + (Math.floor(ply / 2) + 1) + (ply % 2 ? '…' : '.') + '</span>' : '') + '<span class="wm">' + esc(W.sans[i]) + (c ? '<i style="background:' + CLS[c][1] + '" title="' + CLS[c][2] + '">' + (c === 'book' ? '≡' : CLS[c][0]) + '</i>' : i === L && !W.over ? '<i class="pend">…</i>' : '') + '</span>'; }
+  const li = W.over ? L : L - 1, lc = li >= 0 ? W.cls[li] : null;
+  panel.innerHTML = '<div class="row"><button class="btn" id="wback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b class="grow">Watching live</b><span class="rushclock" style="font-size:13px">● LIVE</span></div>' +
+    (W.status ? '<div class="pzwhy">' + esc(W.status) + '</div>' : '') +
+    (lc ? '<div class="verdict info" style="animation:none"><span class="ic" style="background:' + CLS[lc][1] + ';color:#fff">' + (lc === 'book' ? '≡' : CLS[lc][0]) + '</span><span><span class="mv">' + esc(W.sans[li]) + '</span> ' + CLS[lc][2] + '</span></div>' : n ? '<div class="mut">Ratings appear one move after each move is played.</div>' : '') +
+    (n ? '<div class="card wml">' + ml + '</div>' : '') +
+    '<div class="row"><button class="btn go grow" id="wstop"' + (n ? '' : ' disabled') + '>Stop & open full review</button></div>' +
+    '<div class="mut">No best moves are shown while watching. ' + (W.T && W.T.taught ? 'Piece style learned from this game’s starting position.' : '') + '</div>';
+  $('wback').onclick = () => { watchStop(false); go('analyze'); }; $('wstop').onclick = () => watchStop(true);
+  const box = panel.querySelector('.wml'); if (box) box.scrollTop = box.scrollHeight;
+}
+function watchStop(review, silent) {
+  const W = WL; if (!W) return; WL = null; clearInterval(W.timer); try { W.stream.getTracks().forEach(t => t.stop()); } catch (e) {} Engine.cancelTag && Engine.cancelTag('watch');
+  if (silent) return; if (!review || !W.ucis.length) { if (view === 'watch') watchHome(W.ucis.length ? '' : 'Stopped watching.'); return; }
+  if (W.fens[0] === STARTFEN) { const pgn = W.sans.map((m, i) => (i % 2 ? '' : (i / 2 + 1) + '. ') + m).join(' '), g = importGame('[White "Watched game"]\n[Black "Watched game"]\n\n' + pgn + ' *', W.flipped ? 'b' : 'w'); if (typeof g !== 'string') return openReview(g); }
+  AN = { start: W.fens[0], moves: W.ucis, flip: W.flipped }; go('analyze');
 }
 
 /* ---------- extras: endgame trainer, coordinates game, battery saver, backup ---------- */
@@ -2505,7 +2594,7 @@ async function tbCheck(fen) {
 }
 function tbPaint() {
   let el = $('tbline'); const t = TB.get(TBFEN), eb = $('evalbar');
-  const ok = t && eb.offsetParent !== null && !['puz', 'coord', 'book', 'pick', 'extra', 'home', 'puzhome'].includes(view);
+  const ok = t && eb.offsetParent !== null && !['puz', 'coord', 'book', 'pick', 'extra', 'home', 'puzhome', 'watch', 'watchhome'].includes(view);
   if (!ok) { if (el) el.style.display = 'none'; return; }
   if (!el) { el = document.createElement('div'); el.id = 'tbline'; document.querySelector('.under').after(el); }
   const stm = TBFEN.split(' ')[1], win = /win/.test(t.cat), loss = /loss/.test(t.cat), fifty = /cursed|blessed/.test(t.cat);
@@ -2584,7 +2673,7 @@ function fx(k) {           // called for every sound cue, even when sound is off
 }
 
 fxInit();
-if (new URLSearchParams(location.search).get('t')) window.__bk = () => ({ BK, BDECK, PZ, G, PS }); window.__sc = { scDetect, scRead, scLearn, scLoad, scVideo, scSquares, get T() { return SCT; } }; window.__an = f => { AN = { start: f, moves: [], flip: false }; go('analyze'); };
+if (new URLSearchParams(location.search).get('t')) window.__bk = () => ({ BK, BDECK, PZ, G, PS }); window.__wl = () => WL; window.__sc = { scDetect, scRead, scLearn, scLoad, scVideo, scSquares, get T() { return SCT; } }; window.__an = f => { AN = { start: f, moves: [], flip: false }; go('analyze'); };
 go('drill');
 }
 </script>
