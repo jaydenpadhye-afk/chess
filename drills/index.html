@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mistake drills</title><link rel="manifest" href="../manifest.webmanifest"><link rel="apple-touch-icon" href="../icon-180.png"><meta name="theme-color" content="#2b2926"><meta name="apple-mobile-web-app-capable" content="yes">
+<title>chess.fun</title><link rel="manifest" href="../manifest.webmanifest"><link rel="apple-touch-icon" href="../icon-180.png"><meta name="theme-color" content="#2b2926"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="claude:search" content="A chess training app that drills positions taken from the player's own games where they made a mistake. The player gets three tries alone, then three hints, then the answer; a built-in Stockfish engine checks every move and shows the opponent's reply. Includes an analysis board with an evaluation bar, spaced repetition and stats by theme. Dark, sleek look with a green board.">
 <style>
 :root{color-scheme:dark;--bg:#2b2926;--bg2:#211f1d;--panel:#34322e;--panel2:#3e3c38;--line:#4a4844;--ink:#f3f2f0;--mut:#a8a6a1;--green:#81b64c;--green2:#a3d160;--greenink:#1d2b0e;--bad:#e0463c;--warn:#f0a53b;--hint:#f7c843;--blue:#5aa6e6;--lt:#ebecd0;--dk:#739552}
@@ -313,13 +313,27 @@ body.nocoord .co{display:none}
 #tbline{display:flex;gap:10px;align-items:baseline;margin:6px 2px 0;padding:8px 12px;border-radius:12px;background:#38c8f512;border:1px solid #38c8f555;font-size:13px}
 #tbline b{font-weight:800;color:var(--cy);white-space:nowrap}#tbline.win b{color:var(--green2)}#tbline span{color:var(--mut)}
 
+/* futuristic board (default); body.classicboard brings back green */
+.brand span{background:linear-gradient(90deg,var(--green),var(--cy));-webkit-background-clip:text;background-clip:text;color:transparent}
+body:not(.classicboard){--lt:#c9d9e8;--dk:#54779a}
+body:not(.classicboard) .sq.l{background:linear-gradient(135deg,#dce9f5,#b6c9dc)}
+body:not(.classicboard) .sq.d{background:linear-gradient(135deg,#6488aa,#44648a)}
+body:not(.classicboard) .sq{box-shadow:inset 0 0 0 .5px #07111b40}
+body:not(.classicboard) .sq.last::before{background:#38e1f58c;box-shadow:inset 0 0 calc(var(--s)*.22) #bff6ffcc}
+body:not(.classicboard) .sq.sel::before{background:#38c8f5b0;box-shadow:inset 0 0 0 calc(var(--s)*.05) #e8fbff,inset 0 0 calc(var(--s)*.4) #ffffffaa}
+body:not(.classicboard) .sq.good::before{background:#4ade80cc}
+body:not(.classicboard) .co{font-family:ui-monospace,Menlo,monospace;font-weight:800}
+body:not(.classicboard) .sq.l .co{color:#44648a}body:not(.classicboard) .sq.d .co{color:#dce9f5}
+body:not(.classicboard) .mini i.l{background:#c9d9e8}body:not(.classicboard) .mini i.d{background:#54779a}
+body:not(.classicboard) .boardbox::before{content:"";position:absolute;inset:0;z-index:7;pointer-events:none;border-radius:inherit;background:linear-gradient(160deg,#ffffff1c,transparent 35%,transparent 70%,#38c8f514)}
+
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" id="sprite"></svg>
 <div class="top"><div class="in">
-  <a href="../" title="Home" style="display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none"><div class="logo" id="logo"></div><div class="brand">Mistake drills</div></a>
+  <div class="logo" id="logo"></div><div class="brand">chess<span>.fun</span></div>
   <div class="eng" id="eng"><i></i><span>Starting engine…</span></div>
   <div class="tabs" id="tabs"><button data-t="drill">Home</button><button data-t="games">Games</button><button data-t="analyze">Analyze</button><button data-t="stats">Stats</button></div>
 </div></div>
@@ -1018,9 +1032,9 @@ function renderHome() {
   panel.innerHTML = '<div class="hud"><div><b>' + SK.r + '</b><span>Skill rating</span></div><div><b>' + PS.r + '</b><span>Puzzle rating</span></div><div><b>' + PS.streak + '</b><span>Streak</span></div></div><div class="menu">' +
     mc('start', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>', 'Start drilling', 'Your own mistakes plus tactics · ' + due + ' ready', true) +
     mc('puzb', '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>', 'Puzzles', 'Rated · Rush best ' + PS.rushBest) +
-    mc('bookb', '<path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14"/>', 'Find the book move', mast + ' lines mastered') +
+    mc('bookb', '<path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14"/>', 'Openings', '100 openings · ' + mast + ' lines mastered') +
     mc('coach', '<path d="M4 5h16v11H9l-5 4z"/>', 'Play coach', 'Every move rated') +
- mc('extra', '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>', 'Endgames & more', 'Endgame trainer · battery saver · backup') +
+ mc('extra', '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>', 'Endgames & more', 'Endgame trainer · board style · backup') +
     mc('bot', '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>', 'Play bot', 'Level 600 to 2600') + '</div>';
   $('bookb').onclick = () => { BK = null; pickOpenings(); };
   $('puzb').onclick = () => puzzleHome();
@@ -2047,12 +2061,13 @@ function pickOpenings(mode) {
     panel.querySelectorAll('.oph').forEach(b => b.onclick = () => { const n = b.dataset.o; open.has(n) ? open.delete(n) : open.add(n); render(); });
     panel.querySelectorAll('.oline').forEach(b => b.onclick = () => toggle(+b.dataset.i));
   };
-  panel.innerHTML = '<div class="row"><button class="btn" id="pback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b class="grow">Choose your lines</b><button class="btn" id="pauto">Pick for me</button><button class="btn ghost" id="pclear">Clear</button></div>' +
+  panel.innerHTML = '<div class="row"><button class="btn" id="pback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b class="grow">Openings · choose your lines</b><button class="btn" id="pauto">Pick for me</button><button class="btn ghost" id="pclear">Clear</button></div>' +
     '<div class="ptraybox"><div class="row"><span id="pcount" class="grow"></span></div><div class="pmeter"><i id="pmeter"></i></div><div id="ptray" class="ptray"></div></div>' +
     '<input id="pq" type="search" placeholder="Search by name or moves, e.g. “Sicilian” or “e4 c5”" autocomplete="off" style="min-height:44px;padding:0 12px">' +
     '<div id="pfam" class="thchips"></div>' +
     '<div id="plist" class="oplib"></div>' +
-    '<div class="pstart"><button class="btn go big" id="pgo">Start</button></div>';
+    '<div class="pstart"><button class="btn go big" id="pgo">Start</button></div>' +
+    (location.pathname.includes('/drills') ? '<div class="mut" style="text-align:center">Looking for the old Learn and Best Move screens? <a href="../openings/" style="color:var(--cy)">Open classic Opening Lab</a></div>' : '');
   $('pback').onclick = () => { $('evalbar').style.display = ''; go('drill'); };
   $('pq').oninput = e => { q = e.target.value.trim().toLowerCase().replace(/\d+\.+/g, ' ').replace(/\s+/g, ' ').trim(); render(); };
   $('pauto').onclick = () => { note = ''; for (let i = 0; i < BOOKLINES.length && chosen.length < PICK_MAX; i++) if (!chosen.includes(i) && !(P(i) && P(i).done)) chosen.push(i); render(); };
@@ -2225,6 +2240,8 @@ async function bookDeviate(my) {          // the opponent leaves the book with a
 }
 
 /* ---------- extras: endgame trainer, coordinates game, battery saver, backup ---------- */
+let CLASSICB = false; try { CLASSICB = localStorage.getItem('mistakeDrills.board') === 'classic'; } catch (e) {}
+const boardApply = () => document.body.classList.toggle('classicboard', CLASSICB);
 let ECO = false; try { ECO = localStorage.getItem('mistakeDrills.eco') === '1'; } catch (e) {}
 const ecoApply = () => document.body.classList.toggle('eco', ECO);
 const ENDG = [['Queen mate', 'King + queen vs king', '8/8/8/4k3/8/8/3Q4/4K3 w - - 0 1'], ['Rook mate', 'King + rook vs king', '8/8/8/4k3/8/8/3R4/4K3 w - - 0 1'], ['Two rooks', 'The ladder mate', '8/8/8/4k3/8/8/R6R/4K3 w - - 0 1'],
@@ -2238,11 +2255,13 @@ function extraHome() {
   let cb = 0; try { cb = +localStorage.getItem('mistakeDrills.coordBest') || 0; } catch (e) {}
   panel.innerHTML = '<div class="row"><button class="btn" id="xback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>Endgames & more</b></div>' +
     '<div class="swrow" id="xeco"><span class="sw' + (ECO ? ' on' : '') + '"></span><span class="grow"><b>Battery saver</b><br><span class="mut">No background animation; the engine stops thinking after a few seconds</span></span></div>' +
+    '<div class="swrow" id="xboard"><span class="sw' + (CLASSICB ? '' : ' on') + '"></span><span class="grow"><b>Futuristic board</b><br><span class="mut">Turn off for the classic green board</span></span></div>' +
     '<h3>Endgame trainer · you are White, beat Stockfish</h3><div class="menu">' + ENDG.map((e, i) => '<button class="btn mcard" data-e="' + i + '" style="min-height:60px"><span class="mt"><b>' + e[0] + '</b><small>' + e[1] + '</small></span></button>').join('') + '</div>' +
     '<h3>Quick game</h3><button class="btn big" id="xcoord">Coordinates · 30 seconds · best ' + cb + '</button>' +
     '<h3>Backup</h3><div class="row"><button class="btn grow" id="xexp">Copy my progress</button><button class="btn grow" id="ximp">Restore from a code</button></div><textarea id="xcode" class="fen" rows="3" placeholder="Your backup code appears here. To restore, paste a code and tap Restore." style="width:100%;padding:10px"></textarea><div class="mut" id="xmsg">Save the code somewhere safe (Notes app). It holds your ratings, puzzle history, drills and opening progress.</div>';
   $('xback').onclick = () => go('drill');
   $('xeco').onclick = () => { ECO = !ECO; try { localStorage.setItem('mistakeDrills.eco', ECO ? '1' : '0'); } catch (e) {} ecoApply(); extraHome(); };
+  $('xboard').onclick = () => { CLASSICB = !CLASSICB; try { localStorage.setItem('mistakeDrills.board', CLASSICB ? 'classic' : 'neo'); } catch (e) {} boardApply(); extraHome(); };
   panel.querySelectorAll('[data-e]').forEach(b => b.onclick = () => startPlay(ENDG[+b.dataset.e][2], 'w', 'home', null, 'bot'));
   $('xcoord').onclick = coordStart;
   $('xexp').onclick = () => { const o = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('mistakeDrills')) o[k] = localStorage.getItem(k); } } catch (e) {}
@@ -2266,7 +2285,7 @@ function coordStart() {
 }
 $('boardbox').addEventListener('pointerdown', e => { if (!CO || view !== 'coord') return; const r = $('boardbox').getBoundingClientRect(), x = Math.min(7, Math.max(0, Math.floor((e.clientX - r.left) / r.width * 8))), y = Math.min(7, Math.max(0, Math.floor((e.clientY - r.top) / r.height * 8)));
   const f = G.flip ? 7 - x : x, rk = G.flip ? y : 7 - y; e.stopPropagation(); e.preventDefault(); CO.tap('abcdefgh'[f] + (rk + 1)); }, true);
-ecoApply();
+ecoApply(); boardApply();
 /* ---------- online power-up: perfect endgame answers (7 pieces or fewer) from the Lichess tablebase; offline falls back to a built-in rule ---------- */
 const TB = new Map(); let TBFEN = '';
 const pieceCount = fen => fen.split(' ')[0].replace(/[^a-zA-Z]/g, '').length;
