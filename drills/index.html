@@ -494,6 +494,9 @@ html.light .idea{background:#edf6ea;border:1px solid #cfe3c8;color:var(--ink)}
 
 #ver{pointer-events:none;opacity:.75}
 
+.bsel{width:100%;min-height:42px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg2);color:var(--ink);font:inherit;font-weight:700}
+.bmside{display:grid;gap:6px}
+
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -512,7 +515,7 @@ html.light .idea{background:#edf6ea;border:1px solid #cfe3c8;color:var(--ink)}
   </section>
   <section class="panel" id="panel" aria-live="polite"></section>
 </main>
-<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 53</div><div id="ver" title="chess.fun version">v53</div>
+<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 54</div><div id="ver" title="chess.fun version">v54</div>
 <div id="ghost"></div>
 <script>
 function makeEngine(){
@@ -3435,20 +3438,38 @@ function botAv(P, cls) { return '<span class="av inv' + (cls ? ' ' + cls : '') +
 function botPlay(P, side, tc) { tc = tc || P.tc || 600; PERSONA = Object.assign({}, P, { tcPlay: tc }); if (side === 'r') side = Math.random() < .5 ? 'w' : 'b'; startPlay(STARTFEN, side, 'bots', null, 'bot', { me: tc, opp: tc, avg: 4 }); }
 let BOTF = { elo: 1200, style: 'bal', w: 'any', e4: 'any', d4: 'any', mist: 'some', speed: 'normal', name: '' };
 const botLine = P => 'Rated ' + P.elo + (P.kind === 'player' ? ' · ' + esc(P.user) + (P.peak ? ' at their peak' : ' as of ' + P.made) : ' · designed by you');
-/* first screen: copy a player, or design your own; saved bots underneath */
-function renderBots(msg) {
-  view = 'bots'; const my = ++token; Engine.cancelAll(); G.interactive = false; showBoard(false); scrollTo(0, 0);
-  panel.innerHTML = '<div><h2>Make a Bot</h2><div class="mut">Play a bot that plays like a real person, or design your own.</div></div>' +
-    '<div class="card" style="display:grid;gap:10px"><b>Play a bot of a real player</b><div class="mut">Type a chess.com username. chess.fun studies their public games and builds a bot with their openings, thinking time, move quality and rating. It takes a minute or two.</div>' +
+/* first screen: three choices */
+function renderBots() {
+  if (typeof matchLeave === 'function') matchLeave(); view = 'bots'; token++; Engine.cancelAll(); G.interactive = false; showBoard(false); scrollTo(0, 0);
+  const row = (id, ico, t, s) => '<button class="acct" id="' + id + '"><span class="av">' + ico + '</span><span class="grow"><b>' + t + '</b><small>' + s + '</small></span><span class="chev">›</span></button>';
+  panel.innerHTML = '<div><h2>Make a Bot</h2><div class="mut">Bots that play like real people. Build one, play one, or set two against each other.</div></div>' +
+    row('bmake', '<svg viewBox="0 0 24 24" style="width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 5v14M5 12h14"/></svg>', 'Make a bot', 'Copy a real chess.com player, or design your own') +
+    row('blist', '<svg viewBox="0 0 24 24" style="width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M8 5l11 7-11 7z"/></svg>', 'Play a bot', BOTS.length ? BOTS.length + (BOTS.length === 1 ? ' bot' : ' bots') + ' ready. Play one yourself or send a friend the link' : 'Your bots show up here once you make one') +
+    row('bpair', '<svg viewBox="0 0 24 24" style="width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>', 'Pair up two bots', 'Pick two bots and watch them play each other');
+  $('bmake').onclick = () => botMake(); $('blist').onclick = () => botList(); $('bpair').onclick = () => botPair();
+}
+/* play a bot: the saved bots */
+function botList() {
+  view = 'botlist'; token++; Engine.cancelAll(); G.interactive = false; showBoard(false); scrollTo(0, 0);
+  panel.innerHTML = '<div class="row"><button class="btn" id="bback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>Play a bot</b></div>' +
+    (BOTS.length ? BOTS.map(P => '<button class="acct" data-b="' + P.id + '">' + botAv(P) + '<span class="grow"><b>' + esc(P.name) + '</b><small>' + botLine(P) + '</small></span><span class="chev">›</span></button>').join('')
+      : '<div class="card" style="display:grid;gap:10px"><b>No bots yet</b><div class="mut">Make one from a chess.com player or design your own, then it appears here.</div><button class="btn go" id="bfirst">Make a bot</button></div>');
+  $('bback').onclick = () => renderBots(); if ($('bfirst')) $('bfirst').onclick = () => botMake(); panel.querySelectorAll('[data-b]').forEach(b => b.onclick = () => botPage(BOTS.find(x => x.id === +b.dataset.b)));
+}
+/* make a bot: copy a player, or design your own */
+function botMake(msg) {
+  view = 'botmake'; const my = ++token; Engine.cancelAll(); G.interactive = false; showBoard(false); scrollTo(0, 0);
+  panel.innerHTML = '<div class="row"><button class="btn" id="bback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>Make a bot</b></div>' +
+    '<div class="card" style="display:grid;gap:10px"><b>Copy a real player</b><div class="mut">Type a chess.com username. chess.fun studies their public games and builds a bot with their openings, thinking time, move quality and rating.</div>' +
       '<div class="row"><input class="fen grow" id="bpuser" placeholder="chess.com username" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="btn go" id="bpgo">Find player</button></div><div class="mut" id="bpmsg"' + (msg ? '' : ' hidden') + '>' + (msg || '') + '</div><div class="pmeter" id="bpbarw" hidden><i id="bpbar" style="width:0"></i></div></div>' +
-    '<button class="acct" id="bdes"><span class="av">' + '<svg viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>' + '</span><span class="grow"><b>Design your own</b><small>Choose its strength, style, mistakes, speed and openings</small></span><span class="chev">›</span></button>' +
-    (BOTS.length ? '<h3>Your bots</h3>' + BOTS.map(P => '<button class="acct" data-b="' + P.id + '">' + botAv(P) + '<span class="grow"><b>' + esc(P.name) + '</b><small>' + botLine(P) + '</small></span><span class="chev">›</span></button>').join('') : '');
+    '<button class="acct" id="bdes"><span class="av">' + '<svg viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>' + '</span><span class="grow"><b>Design your own</b><small>Choose its strength, style, mistakes, speed and openings</small></span><span class="chev">›</span></button>';
+  $('bback').onclick = () => renderBots();
   const say = (t, f) => { const m = $('bpmsg'); if (m) { m.hidden = !t; m.textContent = t || ''; } const w = $('bpbarw'); if (w && f != null) { w.hidden = false; $('bpbar').style.width = (100 * f).toFixed(1) + '%'; } };
   const build = async () => { const u = $('bpuser').value.trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?chess\.com\/member\//i, '').toLowerCase(); if (!u) return; if (!/^[a-z0-9_-]{3,25}$/.test(u)) return say('That doesn’t look like a chess.com username.');
     $('bpgo').disabled = true; say('Finding ' + u + ' on chess.com…'); let p, st = {}; try { p = await ccGet('player/' + u); } catch (e) { $('bpgo').disabled = false; return say(e.message === '404' ? 'chess.com has no player called “' + u + '”. Check the spelling.' : 'I couldn’t reach chess.com. Check your internet and try again.'); }
-    try { st = await ccGet('player/' + u + '/stats'); } catch (e) {} if (my !== token || view !== 'bots') return; botFound(u, p, st); };
+    try { st = await ccGet('player/' + u + '/stats'); } catch (e) {} if (my !== token || view !== 'botmake') return; botFound(u, p, st); };
   $('bpgo').onclick = build; $('bpuser').onkeydown = e => { if (e.key === 'Enter') build(); };
-  $('bdes').onclick = botDesign; panel.querySelectorAll('[data-b]').forEach(b => b.onclick = () => botPage(BOTS.find(x => x.id === +b.dataset.b)));
+  $('bdes').onclick = botDesign;
 }
 /* a player was found: choose which version of them to copy, then build */
 function botFound(u, p, st) {
@@ -3466,7 +3487,7 @@ function botFound(u, p, st) {
       '<div class="mut">More games give a truer picture of how good their moves are and what kind of mistakes they make, but take longer to build.</div>' +
       '<div class="row" style="margin:0"><span class="grow mut">Estimated build time</span><b id="best">' + est() + '</b></div>' +
       '<button class="btn go big" id="bbuild">Build ' + esc(proper) + ' Bot</button><div class="mut" id="bpmsg" hidden></div><div class="pmeter" id="bpbarw" hidden><i id="bpbar" style="width:0"></i></div></div>';
-    $('bback').onclick = () => renderBots(); panel.querySelectorAll('#bver button').forEach(b => b.onclick = () => { peak = b.dataset.v === '1'; draw(); }); panel.querySelectorAll('#bdep button').forEach(b => b.onclick = () => { depth = +b.dataset.v; draw(); }); $('bq').oninput = () => { qual = +$('bq').value; $('bqn').textContent = qual; $('best').textContent = est(); };
+    $('bback').onclick = () => botMake(); panel.querySelectorAll('#bver button').forEach(b => b.onclick = () => { peak = b.dataset.v === '1'; draw(); }); panel.querySelectorAll('#bdep button').forEach(b => b.onclick = () => { depth = +b.dataset.v; draw(); }); $('bq').oninput = () => { qual = +$('bq').value; $('bqn').textContent = qual; $('best').textContent = est(); };
     $('bbuild').onclick = async () => { $('bbuild').disabled = true; panel.querySelectorAll('#bver button, #bdep button, #bq').forEach(b => b.disabled = true);
       const say = (t, f) => { const m = $('bpmsg'); if (m) { m.hidden = !t; m.textContent = t || ''; } const w = $('bpbarw'); if (w && f != null) { w.hidden = false; $('bpbar').style.width = (100 * f).toFixed(1) + '%'; } };
       const P = await botFromPlayer(u, say, () => my === token && view === 'botfound', { peak, depth, qual }); if (my !== token || view !== 'botfound') return;
@@ -3488,7 +3509,7 @@ function botDesign() {
       '<div class="mut">As Black against e4</div>' + chips('e4', [['any', 'Any'], ['e7e5', 'e5'], ['c7c5', 'Sicilian'], ['e7e6', 'French'], ['c7c6', 'Caro-Kann']]) +
       '<div class="mut">As Black against d4</div>' + chips('d4', [['any', 'Any'], ['d7d5', 'd5'], ['g8f6', 'Nf6']]) +
       '<button class="btn go" id="bfgo">Create bot</button></div>';
-  $('bback').onclick = () => renderBots();
+  $('bback').onclick = () => botMake();
   panel.querySelectorAll('.chips[data-f] button').forEach(b => b.onclick = () => { BOTF[b.parentNode.dataset.f] = b.dataset.v; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
   $('bfelo').oninput = e => { BOTF.elo = +e.target.value; $('bfelov').textContent = BOTF.elo; }; $('bfname').oninput = e => { BOTF.name = e.target.value; };
   $('bfgo').onclick = () => { const P = botCustom(BOTF); BOTS.unshift(P); if (!botsSave()) BOTS.shift(); BOTF.name = ''; botPage(P, true); };
@@ -3496,7 +3517,7 @@ function botDesign() {
 /* one bot: its options, play it here, or make the two links (one to play it, one to watch) */
 let BOTO = { tc: null, human: 'w' };
 function botPage(P, fresh) {
-  if (!P) return renderBots(); view = 'botpage'; token++; Engine.cancelAll(); showBoard(false); scrollTo(0, 0); if (BOTO.id !== P.id) BOTO = { id: P.id, tc: P.tc || 600, human: 'w', links: null };
+  if (!P) return botList(); view = 'botpage'; token++; Engine.cancelAll(); showBoard(false); scrollTo(0, 0); if (BOTO.id !== P.id) BOTO = { id: P.id, tc: P.tc || 600, human: 'w', links: null };
   const tcs = [...new Set([P.tc || 600, 60, 180, 300, 600, 900, 1800])], who = { w: 'White', b: 'Black', r: 'a random colour' };
   const L = BOTO.links;
   panel.innerHTML = '<div class="row"><button class="btn" id="bback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>' + (fresh ? 'Your bot is ready' : 'Bot') + '</b></div>' +
@@ -3510,7 +3531,7 @@ function botPage(P, fresh) {
         '<div class="row"><button class="btn grow" id="bwatch">Watch this game myself</button><button class="btn grow" id="bmine">Play it myself</button></div><button class="btn ghost" id="bagain" style="justify-self:start;color:var(--mut);min-height:32px">Make new links</button>'
       : '<div class="mut">Makes two links for one game: one to <b>play</b> the bot and one to <b>watch</b>. Send the play link to your friend and watch, or play yourself and send the watch link.</div><button class="btn" id="blinks">Make the two links</button><div class="mut" id="blmsg" hidden></div>') + '</div>' +
     '<button class="btn ghost" id="bdel" style="justify-self:start;color:var(--mut)">Delete this bot</button>';
-  $('bback').onclick = () => renderBots();
+  $('bback').onclick = () => botList();
   panel.querySelectorAll('.chips[data-o] button').forEach(b => b.onclick = () => { const k = b.parentNode.dataset.o; BOTO[k] = b.dataset.v; if (BOTO.links) BOTO.links = null; botPage(P); });
   $('btc').oninput = e => { BOTO.tc = +e.target.value * 60; $('btcv').textContent = e.target.value; }; $('btc').onchange = () => { if (BOTO.links) { BOTO.links = null; botPage(P); } };
   $('bplay').onclick = () => botPlay(P, BOTO.human, BOTO.tc);
@@ -3518,7 +3539,7 @@ function botPage(P, fresh) {
   panel.querySelectorAll('[data-cp]').forEach(b => b.onclick = async () => { const link = roomLink(L.code, b.dataset.cp); let ok = false; try { await navigator.clipboard.writeText(link); ok = true; } catch (e) {} if (ok) { b.textContent = 'Copied'; toast(b.dataset.cp === 'play' ? 'Play link copied' : 'Watch link copied', b.dataset.cp === 'play' ? 'Send it to the person who should play.' : 'Send it to anyone who should watch.', true); } else { const i = b.parentNode.nextElementSibling; i.focus(); i.select(); } });
   panel.querySelectorAll('input[readonly]').forEach(i => i.onclick = e => e.target.select());
   if ($('bwatch')) $('bwatch').onclick = () => roomOpen(L.code, false, 'watch'); if ($('bmine')) $('bmine').onclick = () => roomOpen(L.code, false, 'play'); if ($('bagain')) $('bagain').onclick = () => { BOTO.links = null; botPage(P); };
-  $('bdel').onclick = e => { if (e.target.dataset.sure) { BOTS = BOTS.filter(x => x !== P); botsSave(); renderBots(); } else { e.target.dataset.sure = 1; e.target.textContent = 'Tap again to delete ' + P.name; } };
+  $('bdel').onclick = e => { if (e.target.dataset.sure) { BOTS = BOTS.filter(x => x !== P); botsSave(); botList(); } else { e.target.dataset.sure = 1; e.target.textContent = 'Tap again to delete ' + P.name; } };
 }
 
 /* ================= games joined with a code: a friend against a friend, or a friend against a bot, with spectators ================= */
@@ -3554,7 +3575,7 @@ async function roomCreate(kind, meta, sitAs, stay) {
   if (sitAs) { const tok = rtok(); try { if (await rpc('chess_room_sit', { p_code: code, p_side: sitAs, p_tok: tok, p_name: nickGet() || 'Player' })) seatSet(code, { tok, side: sitAs }); } catch (e) {} }
   if (stay) return code; roomOpen(code, true); return null;
 }
-function roomLeave() { if (!RM) return; clearInterval(RM.poll); clearInterval(RM.tick); for (const id of ['rtop', 'rbot']) { const d = $(id); if (d) d.remove(); } Engine.cancelTag && Engine.cancelTag('room'); RM = null; }
+function roomLeave() { if (typeof matchLeave === 'function') matchLeave(); if (!RM) return; clearInterval(RM.poll); clearInterval(RM.tick); for (const id of ['rtop', 'rbot']) { const d = $(id); if (d) d.remove(); } Engine.cancelTag && Engine.cancelTag('room'); $('evalbar').style.visibility = ''; RM = null; }
 async function roomOpen(code, fresh, mode) {
   roomLeave(); view = 'room'; const my = ++token; Engine.cancelAll(); showBoard(true); $('evalbar').style.display = ''; setBar(null); scrollTo(0, 0); panel.innerHTML = '<div class="mut">Opening game ' + esc(code) + '…</div>';
   let d; try { d = await rpc('chess_room_get', { p_code: code }); } catch (e) { if (my === token) roomHome('I couldn’t reach the game server. Check your internet and try again.'); return; }
@@ -3663,6 +3684,85 @@ function roomChallenge(P, human, iPlay, tc, stay) {                 // a code fo
 function roomHash() { const m = /^#room=([A-HJ-NP-Z2-9]{6})(?:&(play|watch))?$/i.exec(location.hash); if (m) roomOpen(m[1].toUpperCase(), false, m[2] ? m[2].toLowerCase() : null); }
 addEventListener('load', () => setTimeout(roomHash, 350)); addEventListener('hashchange', roomHash);
 
+/* ================= two bots against each other, played out on this device ================= */
+const STOCK = [[600, 'Beginner', 'often'], [1000, 'Casual', 'some'], [1400, 'Club', 'some'], [1800, 'Expert', 'rare'], [2300, 'Master', 'rare']].map((x, i) => { const P = botCustom({ name: x[1] + ' ' + x[0], elo: x[0], style: 'bal', mist: x[2], speed: 'normal', w: 'any', e4: 'any', d4: 'any' }); P.id = -1 - i; P.stock = true; return P; });
+let BMF = { w: null, b: null, tc: 300, fast: false }, BM = null;
+function botPair() {
+  matchLeave(); view = 'botpair'; token++; Engine.cancelAll(); G.interactive = false; showBoard(false); scrollTo(0, 0);
+  const all = BOTS.concat(STOCK), by = id => all.find(x => x.id === id); if (!by(BMF.w)) BMF.w = all[0].id; if (!by(BMF.b)) BMF.b = (all[1] || all[0]).id;
+  const opt = (P, cur) => '<option value="' + P.id + '"' + (P.id === cur ? ' selected' : '') + '>' + esc(P.name) + ' (' + P.elo + ')</option>';
+  const sel = k => '<select class="bsel" id="bm' + k + '" aria-label="' + (k === 'w' ? 'White' : 'Black') + ' bot">' + (BOTS.length ? '<optgroup label="Your bots">' + BOTS.map(P => opt(P, BMF[k])).join('') + '</optgroup>' : '') + '<optgroup label="Ready-made bots">' + STOCK.map(P => opt(P, BMF[k])).join('') + '</optgroup></select>';
+  const side = (k, name) => '<div class="bmside"><span class="mut">' + name + '</span><div class="row" style="margin:0">' + botAv(by(BMF[k])) + '<span class="grow">' + sel(k) + '</span></div></div>';
+  panel.innerHTML = '<div class="row"><button class="btn" id="bback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>Pair up two bots</b></div>' +
+    '<div class="card" style="display:grid;gap:10px">' + side('w', 'White') + '<button class="btn ghost" id="bmswap" style="justify-self:center;min-height:32px;color:var(--mut)">⇅ Swap colours</button>' + side('b', 'Black') +
+      (BOTS.length ? '' : '<div class="mut">These are ready-made bots. Bots you make appear in these lists too.</div>') + '</div>' +
+    '<div class="card" style="display:grid;gap:10px"><div class="row" style="margin:0"><span class="mut grow">Minutes for each bot</span><b id="bmtcv" style="font-size:18px">' + Math.round(BMF.tc / 60) + '</b></div><input type="range" id="bmtc" min="1" max="30" step="1" value="' + Math.round(BMF.tc / 60) + '" style="width:100%;height:30px" aria-label="Minutes for each bot">' +
+      '<div class="mut">Speed</div><div class="chips" id="bmsp"><button data-v="0" class="' + (BMF.fast ? '' : 'on') + '">Real time</button><button data-v="1" class="' + (BMF.fast ? 'on' : '') + '">Fast forward</button></div>' +
+      '<div class="mut">' + (BMF.fast ? 'The bots move every couple of seconds. Their clocks still lose the time they would have spent thinking.' : 'The bots think for as long as they would in a real game. You can switch to fast forward at any point.') + '</div></div>' +
+    '<button class="btn go big" id="bmgo">Start the match</button><div class="mut">Both bots run on this device. You watch with the eval bar and a rating for every move.</div>';
+  $('bback').onclick = () => renderBots(); for (const k of ['w', 'b']) $('bm' + k).onchange = ev => { BMF[k] = +ev.target.value; botPair(); };
+  $('bmswap').onclick = () => { const t = BMF.w; BMF.w = BMF.b; BMF.b = t; botPair(); }; $('bmtc').oninput = ev => { BMF.tc = +ev.target.value * 60; $('bmtcv').textContent = ev.target.value; };
+  panel.querySelectorAll('#bmsp button').forEach(b => b.onclick = () => { BMF.fast = b.dataset.v === '1'; botPair(); }); $('bmgo').onclick = () => botMatch(by(BMF.w), by(BMF.b), BMF.tc, BMF.fast);
+}
+function matchLeave() { const M = BM; if (!M) return; BM = null; clearInterval(M.tick); for (const id of ['rtop', 'rbot']) { const d = $(id); if (d) d.remove(); } Engine.cancelTag('room'); Engine.cancelTag('bot'); }
+function botMatch(W, B, tc, fast) {
+  if (!W || !B) return botPair(); roomLeave(); view = 'botmatch'; const my = ++token; Engine.cancelAll(); G.interactive = false; G.onMove = null; showBoard(true); $('evalbar').style.display = ''; $('evalbar').style.visibility = ''; setBar(null); scrollTo(0, 0);
+  const M = BM = { my, src: { w: W, b: B }, bots: { w: Object.assign({}, W, { tcPlay: tc }), b: Object.assign({}, B, { tcPlay: tc }) }, tc, fast: !!fast, start: STARTFEN, fens: [STARTFEN], ucis: [], sans: [], ev: [], cls: [], ms: { w: tc * 1000, b: tc * 1000 }, at: performance.now(), shown: {}, seen: {}, result: null, html: '', posKey: '' };
+  M.seen[STARTFEN.split(' ').slice(0, 4).join(' ')] = 1; M.tick = setInterval(matchTick, 200); matchRender(); matchRun();
+}
+const mTurn = () => BM.fens[BM.fens.length - 1].split(' ')[1];
+const mLeft = side => { const M = BM; if (M.result || M.fast || mTurn() !== side) return M.ms[side]; let v = Math.max(0, M.ms[side] - (performance.now() - M.at)); const key = side + M.ucis.length, s = M.shown[key]; if (s != null && v > s) v = s; M.shown = { [key]: v }; return v; };
+const mBare = (fen, side) => { const p = fen.split(' ')[0].replace(/[^a-zA-Z]/g, '').split('').filter(ch => (ch === ch.toUpperCase()) === (side === 'w') && ch.toLowerCase() !== 'k'); return !p.length || (p.length === 1 && /[nb]/i.test(p[0])); };   // a lone king, or king and one minor piece: cannot give mate
+function matchFlag(side) { const M = BM; if (!M || M.result) return; M.ms[side] = 0; const opp = side === 'w' ? 'b' : 'w'; M.result = mBare(M.fens[M.fens.length - 1], opp) ? '1/2-1/2 time against a bare king' : (side === 'w' ? '0-1' : '1-0') + ' time'; Engine.cancelTag('bot'); sfx('end'); M.html = ''; matchRender(); }
+function matchTick() { const M = BM; if (!M || view !== 'botmatch') return; for (const [id, side] of [['rct', 'b'], ['rcb', 'w']]) { const el = $(id); if (el) { const t = rFmt(mLeft(side)), on = !M.result && mTurn() === side; if (el.textContent !== t) el.textContent = t; if (el.classList.contains('on') !== on) el.classList.toggle('on', on); } }
+  if (!M.result && !M.fast && mLeft(mTurn()) <= 0) matchFlag(mTurn()); }
+async function matchRun() {
+  const M = BM; if (!M || M.running) return; M.running = true;
+  while (BM === M && !M.result && token === M.my) {
+    const n = M.ucis.length, f = M.fens[n], side = f.split(' ')[1], opp = side === 'w' ? 'b' : 'w', t0 = performance.now(); M.at = t0;
+    let r = null; try { r = await personaPick(f, M.bots[side], n, M.ucis[n - 1], M.ms[side] / 1000, M.ms[opp] / 1000); } catch (x) {} if (BM !== M || M.result) break;
+    RU.setFen(f); const legal = RU.legalList(); let uci = r && r.uci, m = legal.find(x => x.uci === uci); if (!m) m = legal[0]; if (!m) break; uci = m.uci;
+    const think = Math.max(.2, r && r.think ? r.think : 1) * 1000;
+    while (BM === M && !M.result && !M.fast && performance.now() - t0 < think) await sleep(60); if (BM !== M || M.result) break;
+    const spent = M.fast ? think : Math.max(think, performance.now() - t0); if (spent >= M.ms[side]) { matchFlag(side); break; } M.ms[side] -= spent;
+    const f2 = after(f, uci); M.ucis.push(uci); M.sans.push(m.san); M.fens.push(f2); M.at = performance.now(); sfx(/x/.test(m.san) ? 'capture' : 'move');
+    RU.setFen(f2); const none = !RU.legalList().length, key = f2.split(' ').slice(0, 4).join(' '); M.seen[key] = (M.seen[key] || 0) + 1;
+    if (none) M.result = RU.inCheck() ? (side === 'w' ? '1-0' : '0-1') + ' checkmate' : '1/2-1/2 stalemate'; else if (M.seen[key] >= 3) M.result = '1/2-1/2 repetition'; else if (+f2.split(' ')[4] >= 100) M.result = '1/2-1/2 the fifty-move rule';
+    else if (mBare(f2, 'w') && mBare(f2, 'b')) M.result = '1/2-1/2 insufficient material'; else if (M.ucis.length >= 500) M.result = '1/2-1/2 the move limit';
+    if (M.result) sfx('end'); M.html = ''; matchRender(); if (M.fast && !M.result) await sleep(350);
+  }
+  M.running = false;
+}
+function matchEval(i) { const M = BM; if (!M || M.ev[i]) return; M.ev[i] = 'wait'; const fen = M.fens[i];
+  Engine.analyse(fen, M.fast || M.ev.filter(x => x === 'wait').length > 2 ? 420 : 700, null, { tag: 'room', multipv: 8 }).then(r => { if (BM !== M || M.fens[i] !== fen) return; if (!r) { M.ev[i] = null; return; } M.ev[i] = r;
+    for (const j of [i - 1, i]) if (j >= 0 && M.ucis[j] && typeof M.ev[j] === 'object' && M.ev[j] && typeof M.ev[j + 1] === 'object' && M.ev[j + 1] && !M.cls[j]) M.cls[j] = rate(M.ev[j], M.ev[j + 1], M.ucis[j], M.fens[j + 1], j > 0 && isBad(M.cls[j - 1]), { fenBefore: M.fens[j], prevTo: j > 0 ? M.ucis[j - 1].slice(2, 4) : null });
+    matchRender(); }); }
+function matchBars() {
+  const M = BM, sec = $('boardsec'); if (!$('rtop')) { const mk = id => { const d = document.createElement('div'); d.className = 'wname rname'; d.id = id; return d; }; sec.insertBefore(mk('rtop'), sec.firstChild); sec.querySelector('.bwrap').after(mk('rbot')); }
+  for (const [id, side] of [['rtop', 'b'], ['rbot', 'w']]) { const P = M.bots[side], h = botAv(P, 'sm') + '<b>' + esc(P.name) + '</b><span class="wrt">(' + P.elo + ')</span><span class="grow"></span><span class="wclk" id="' + (id === 'rtop' ? 'rct' : 'rcb') + '"></span>'; if ($(id)._h !== h) { $(id).innerHTML = h; $(id)._h = h; } }
+  matchTick();
+}
+function matchRender() {
+  const M = BM; if (!M || view !== 'botmatch') return; const n = M.ucis.length, f = M.fens[n], turn = f.split(' ')[1], u = M.ucis[n - 1];
+  for (let i = Math.max(0, n - 40); i <= n; i++) matchEval(i);
+  const c = n ? M.cls[n - 1] : null, key = f + '|' + (c || '');
+  if (M.posKey !== key) { M.posKey = key; setPos(f, { flip: false, last: u ? [u.slice(0, 2), u.slice(2, 4)] : [], badge: c ? bdgOf(c, rankOf(M.ev[n - 1], u), SQI(u.slice(2, 4))) : null }); }
+  const ev = M.ev[n]; if (ev && typeof ev === 'object') setBar(ev, turn); G.interactive = false; matchBars();
+  const nm = s => M.bots[s].name, res = M.result ? (() => { const [a, ...b] = M.result.split(' '), why = b.join(' '); return a === '1/2-1/2' ? 'Draw by ' + why : nm(a === '1-0' ? 'w' : 'b') + ' won ' + (why === 'time' ? 'on time' : 'by ' + why); })() : null;
+  const pill = i => { if (!M.cls[i]) return '<i class="pend">…</i>'; const r = rankOf(M.ev[i], M.ucis[i]); return cbadge(M.cls[i]) + (M.cls[i] !== 'book' && r != null ? '<small>#' + rankTxt(r) + '</small>' : ''); };
+  const cell = i => i >= n ? '<span></span>' : '<span class="wm' + (i === n - 1 ? ' on' : '') + '">' + esc(M.sans[i]) + ' ' + pill(i) + '</span>'; let ml = ''; for (let r = 0; r * 2 < n; r++) ml += '<span class="n">' + (r + 1) + '.</span>' + cell(r * 2) + cell(r * 2 + 1);
+  const html = '<div class="row"><button class="btn" id="bback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><span class="grow wsd"><b>' + esc(res || nm(turn) + ' is thinking') + '</b><small>' + (M.result ? Math.ceil(n / 2) + ' moves' : 'Bot against bot') + '</small></span></div>' +
+    (M.result ? '' : '<div class="row"><button class="btn grow" id="bmfast">' + (M.fast ? 'Back to real time' : 'Fast forward') + '</button><button class="btn warn" id="bmstop">Stop</button></div>') +
+    '<div class="card wml">' + (ml || '<span class="mut" style="grid-column:1/-1">Moves appear here.</span>') + '</div>' +
+    (M.result ? '<button class="btn go" id="bmlook">Look through the game</button><div class="row"><button class="btn grow" id="bmre">Rematch</button><button class="btn grow" id="bmnew">Pick other bots</button></div><div class="mut">A rematch swaps the colours.</div>' : '');
+  if (html === M.html) return; M.html = html; panel.innerHTML = html; const box = panel.querySelector('.wml'); if (box) box.scrollTop = box.scrollHeight;
+  $('bback').onclick = () => botPair();
+  if ($('bmfast')) $('bmfast').onclick = () => { M.fast = !M.fast; BMF.fast = M.fast; M.at = performance.now(); M.shown = {}; M.html = ''; matchRender(); };
+  if ($('bmstop')) $('bmstop').onclick = ev => { if (!ev.target.dataset.sure) { ev.target.dataset.sure = 1; ev.target.textContent = 'Tap again to stop'; return; } M.result = '1/2-1/2 being stopped early'; Engine.cancelTag('bot'); M.html = ''; matchRender(); };
+  if ($('bmlook')) $('bmlook').onclick = () => { const mv = M.ucis.slice(); matchLeave(); AN = { start: STARTFEN, moves: mv, flip: false, k: mv.length }; go('analyze'); };
+  if ($('bmre')) $('bmre').onclick = () => { const t = BMF.w; BMF.w = BMF.b; BMF.b = t; botMatch(M.src.b, M.src.w, M.tc, BMF.fast); }; if ($('bmnew')) $('bmnew').onclick = () => botPair();
+}
+
 /* ---------- high-tech effects: background network, bursts, ripples, count-ups, haptics ---------- */
 const FXOK = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 function fxInit() {
@@ -3727,7 +3827,7 @@ function fx(k) {           // called for every sound cue, even when sound is off
 }
 
 fxInit();
-if (new URLSearchParams(location.search).get('t')) window.__bk = () => ({ BK, BDECK, PZ, G, PS }); window.__t = { view: () => view, ED: () => ED, AN: () => AN, editFen: () => editFen(), go, ANEV: () => ANEV, renderAnalyze: () => renderAnalyze(), ccHome, ccNotes, roomHome, roomOpen, RM: () => RM, renderBots, botFromPlayer, botCustom, personaPick, BOTS: () => BOTS, PL: () => PL, analyse: (f, ms, mpv) => Engine.analyse(f, ms, null, { multipv: mpv }), parseFen, shareReview, importGame: (t, m) => importGame(t, m), RV: () => RV, GAMES: () => GAMES, openReview: g => openReview(g), CC: () => CC, MYGAMES: () => MYGAMES, REVIEWS: () => REVIEWS }; window.__wl = () => WL; window.__ocr = { ocrWorker, ocrName, wCrops, wCropV, wWhoParse, wClockSecs, ocrDigits, wLastMover, wSame, wPlausible, wOdd }; window.__sc = { scDetect, scRead, scLearn, scLoad, scVideo, scSquares, get T() { return SCT; } }; window.__an = f => { AN = { start: f, moves: [], flip: false }; go('analyze'); };
+if (new URLSearchParams(location.search).get('t')) window.__bk = () => ({ BK, BDECK, PZ, G, PS }); window.__t = { view: () => view, ED: () => ED, AN: () => AN, editFen: () => editFen(), go, ANEV: () => ANEV, renderAnalyze: () => renderAnalyze(), ccHome, ccNotes, roomHome, roomOpen, RM: () => RM, renderBots, botFromPlayer, botCustom, personaPick, botPair, botMatch, botMake, botList, BM: () => BM, STOCK: () => STOCK, BOTS: () => BOTS, PL: () => PL, analyse: (f, ms, mpv) => Engine.analyse(f, ms, null, { multipv: mpv }), parseFen, shareReview, importGame: (t, m) => importGame(t, m), RV: () => RV, GAMES: () => GAMES, openReview: g => openReview(g), CC: () => CC, MYGAMES: () => MYGAMES, REVIEWS: () => REVIEWS }; window.__wl = () => WL; window.__ocr = { ocrWorker, ocrName, wCrops, wCropV, wWhoParse, wClockSecs, ocrDigits, wLastMover, wSame, wPlausible, wOdd }; window.__sc = { scDetect, scRead, scLearn, scLoad, scVideo, scSquares, get T() { return SCT; } }; window.__an = f => { AN = { start: f, moves: [], flip: false }; go('analyze'); };
 go('drill');
 }
 </script>
