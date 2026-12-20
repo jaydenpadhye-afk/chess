@@ -515,7 +515,7 @@ html.light .idea{background:#edf6ea;border:1px solid #cfe3c8;color:var(--ink)}
   </section>
   <section class="panel" id="panel" aria-live="polite"></section>
 </main>
-<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 54</div><div id="ver" title="chess.fun version">v54</div>
+<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 55</div><div id="ver" title="chess.fun version">v55</div>
 <div id="ghost"></div>
 <script>
 function makeEngine(){
@@ -2832,7 +2832,7 @@ function watchHome(note, from) {
   if (from) WFROM = from; view = 'watchhome'; token++; Engine.cancelAll(); G.interactive = false; showBoard(false); scrollTo(0, 0);
   panel.innerHTML = '<div class="row"><button class="btn" id="wback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>Watch a game live</b></div>' +
     '<div class="mut">Open your friend’s game on chess.com in another tab, then share that tab here. chess.fun follows the board and shows who’s winning and how good each move was. It works with Lichess and other chess sites too.</div>' +
-    '<div class="card" style="display:grid;gap:6px"><h3>How it plays back</h3><div class="mut">• <b>Someone else’s game:</b> it plays back <b>5 seconds behind</b> (tap the LIVE chip for 10, 20 or 30), like a TV broadcast, with running clocks. For this, keep chess.com’s left sidebar (with your username) visible in the shared tab, so chess.fun can see you are not one of the players.<br>• <b>Your own game, or when it can’t tell:</b> it stays <b>one move behind</b>, with no clocks.<br>• “What was best” for a move unlocks one move after it appears. The full review unlocks when you stop watching.</div></div>' +
+    '<div class="card" style="display:grid;gap:6px"><h3>How it plays back</h3><div class="mut">• <b>Someone else’s game:</b> it plays back <b>3 seconds behind</b> (tap the LIVE chip for 5, 10, 20 or 30), like a TV broadcast, with running clocks. For this, keep chess.com’s left sidebar (with your username) visible in the shared tab, so chess.fun can see you are not one of the players.<br>• <b>Your own game, or when it can’t tell:</b> it stays <b>one move behind</b>, with no clocks.<br>• “What was best” for a move unlocks one move after it appears. The full review unlocks when you stop watching.</div></div>' +
     (watchOK() ? '<button class="btn go big" id="wgo">Choose a tab or window to watch</button>' : '<div class="pzwhy">This needs a computer browser (Chrome, Edge or Firefox). Phones and tablets don’t allow websites to see the screen. On a phone, use Scan a screenshot.</div>') +
     (note ? '<div class="pzwhy">' + esc(note) + '</div>' : '');
   $('wback').onclick = () => go(WFROM); if ($('wgo')) $('wgo').onclick = watchStart;
@@ -2981,7 +2981,7 @@ function wSide(W, i) {                                   // a plain verdict inst
 
 /* how many moves are on show. Watching someone else's game (checked from the shared screen): everything plays back 20 seconds late, like a TV broadcast.
    Otherwise: one move behind the real game. */
-let WDELAY = 5000; try { const v = +localStorage.getItem('mistakeDrills.wdelay2'); if ([5000, 10000, 20000, 30000].includes(v)) WDELAY = v; } catch (e) {}      // how far behind the playback runs when watching someone else's game
+let WDELAY = 3000; try { const v = +localStorage.getItem('mistakeDrills.wdelay3'); if ([3000, 5000, 10000, 20000, 30000].includes(v)) WDELAY = v; } catch (e) {}      // how far behind the playback runs when watching someone else's game
 function wShown(W) { const real = W.ucis.length; if (W.spec !== 'yes') return W.over ? real : Math.max(0, real - 1); const T = performance.now() - WDELAY; let n = 0; while (n < real && W.plyT[n] <= T) n++; return n; }
 function wThumb(W) {                                     // a tiny copy of the board picture, used only to tell "still" from "moving"
   if (!W.tc) { W.tc = document.createElement('canvas'); W.tc.width = W.tc.height = 64; } const b = W.box, x = W.tc.getContext('2d', { willReadFrequently: true });
@@ -3133,7 +3133,7 @@ function wPaint(statusOnly) {
     '<button class="btn go" id="wstop"' + (real ? '' : ' disabled') + '>Stop & review</button>';
   if (html === W.html) return; W.html = html; const keep = panel.querySelector('.wml') ? panel.querySelector('.wml').scrollTop : 0; panel.innerHTML = html;
   $('wback').onclick = () => { watchStop(false); go(WFROM); }; $('wstop').onclick = () => watchStop(true);
-  if (bc && W.peek == null) $('wchip').onclick = () => { WDELAY = WDELAY === 5000 ? 10000 : WDELAY === 10000 ? 20000 : WDELAY === 20000 ? 30000 : 5000; try { localStorage.setItem('mistakeDrills.wdelay2', WDELAY); } catch (e) {} W.shownN = -1; W.html = ''; wPaint(); toast('Delay: ' + WDELAY / 1000 + ' seconds', 'Tap the LIVE chip to change it.', true); };
+  if (bc && W.peek == null) $('wchip').onclick = () => { WDELAY = WDELAY === 3000 ? 5000 : WDELAY === 5000 ? 10000 : WDELAY === 10000 ? 20000 : WDELAY === 20000 ? 30000 : 3000; try { localStorage.setItem('mistakeDrills.wdelay3', WDELAY); } catch (e) {} W.shownN = -1; W.html = ''; wPaint(); toast('Delay: ' + WDELAY / 1000 + ' seconds', 'Tap the LIVE chip to change it.', true); };
   if ($('wlive')) { $('wlive').onclick = () => wStep(0); $('wprev').onclick = () => wStep(-1); $('wnext').onclick = () => wStep(1); $('wfirst').onclick = () => { W.peek = 0; if (L <= 0) W.peek = null; wPaint(); }; }
   panel.querySelectorAll('.wm').forEach(b => b.onclick = () => { const i = +b.dataset.i; W.peek = i === L ? null : i; wPaint(); });
   const box = panel.querySelector('.wml'); if (box) { const on = box.querySelector('.wm.on'); if (W.peek == null) box.scrollTop = box.scrollHeight; else { box.scrollTop = keep; if (on) on.scrollIntoView({ block: 'nearest' }); } }
