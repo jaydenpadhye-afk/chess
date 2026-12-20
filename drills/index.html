@@ -512,7 +512,7 @@ html.light .idea{background:#edf6ea;border:1px solid #cfe3c8;color:var(--ink)}
   </section>
   <section class="panel" id="panel" aria-live="polite"></section>
 </main>
-<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 52</div><div id="ver" title="chess.fun version">v52</div>
+<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 53</div><div id="ver" title="chess.fun version">v53</div>
 <div id="ghost"></div>
 <script>
 function makeEngine(){
@@ -3348,9 +3348,9 @@ async function botFromPlayer(name, prog, alive, opt) {
   P.style.capt = Math.max(-1, Math.min(1, (capt / mv - .22) / .07)); P.style.check = Math.max(-1, Math.min(1, (chk / mv - .07) / .035));
   // move quality: an engine look at their six most recent longer games in their main time control
   // move quality: an engine look at moves spread over their last 36 longer games in this time control (about 330 of their moves in all)
-  const sample = parsed.filter(x => x.g.time_class === cls && x.R.ucis.length >= 24).slice(0, 36), spots = [];
+  const sample = parsed.filter(x => x.g.time_class === cls && x.R.ucis.length >= 24).slice(0, Math.max(10, Math.min(150, opt.qual || 36))), spots = [];
   for (const x of sample) for (let i = x.side; i < Math.min(x.R.fens.length - 1, 100); i += 2) if (i >= 8) spots.push([x.R, i]);
-  const stride = Math.max(1, spots.length / 330), picked = []; for (let k = 0; k < spots.length; k += stride) picked.push(spots[Math.floor(k)]); const total = picked.length; let done = 0, bad = 0, moves = 0, slips = 0;
+  const stride = Math.max(1, spots.length / Math.round(9.2 * Math.max(10, Math.min(150, opt.qual || 36)))), picked = []; for (let k = 0; k < spots.length; k += stride) picked.push(spots[Math.floor(k)]); const total = picked.length; let done = 0, bad = 0, moves = 0, slips = 0;
   for (const [R, i] of picked) { const r = await Engine.analyse(R.fens[i], ECO ? 190 : 300, null, { tag: 'mkbot', multipv: 6 }); if (!alive()) return null; done++; if (done % 3 === 0) prog('Measuring how good their moves are, over ' + sample.length + ' games… ' + Math.round(100 * done / total) + '%', .3 + .68 * done / total);
     const lines = r && r.multi ? Object.values(r.multi).filter(x => x.pv && x.pv[0]) : []; if (!lines.length) continue; const bw = Math.max(...lines.map(x => winp(x.score))), hit = lines.find(x => x.pv[0] === R.ucis[i]); let loss;
     if (hit) loss = bw - winp(hit.score); else { const r2 = await Engine.analyse(R.fens[i + 1], ECO ? 130 : 200, null, { tag: 'mkbot' }); if (!alive()) return null; if (!r2) continue; loss = bw - (100 - winp(r2.score)); }
@@ -3452,20 +3452,25 @@ function renderBots(msg) {
 }
 /* a player was found: choose which version of them to copy, then build */
 function botFound(u, p, st) {
-  view = 'botfound'; const my = ++token; showBoard(false); scrollTo(0, 0); const proper = (p.url || '').split('/').pop() || u, pk = botPeak(st); let peak = false, depth = 200;
+  view = 'botfound'; const my = ++token; showBoard(false); scrollTo(0, 0); const proper = (p.url || '').split('/').pop() || u, pk = botPeak(st); let peak = false, depth = 200, qual = 36;
+  // rough build time: downloading the games, then about a third of a second of engine time for each of ~9 moves per checked game
+  const est = () => { const s = 12 + (peak ? 15 : depth / 40) + qual * 9.2 * .37, m = s / 60; return m < 1.5 ? 'about 1 minute' : 'about ' + Math.round(m) + ' minutes'; };
   const now = ['rapid', 'blitz', 'bullet'].map(k => st['chess_' + k] && st['chess_' + k].last ? k[0].toUpperCase() + k.slice(1) + ' ' + st['chess_' + k].last.rating : '').filter(Boolean).join(' · ');
   const draw = () => { panel.innerHTML = '<div class="row"><button class="btn" id="bback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>Player found</b></div>' +
     '<div class="card"><div class="row">' + botAv({ av: p.avatar || '' }) + '<span class="grow" style="line-height:1.3"><b style="font-size:17px">' + esc(proper) + '</b><br><span class="mut">' + (now || 'No rated games listed') + '</span></span></div></div>' +
     '<div class="card" style="display:grid;gap:10px"><b>Which version of them?</b><div class="chips" id="bver"><button data-v="0" class="' + (peak ? '' : 'on') + '">As they play now</button>' + (pk ? '<button data-v="1" class="' + (peak ? 'on' : '') + '">At their peak (' + pk.rating + ', ' + new Date(pk.date * 1000).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) + ')</button>' : '') + '</div>' +
       '<div class="mut">' + (peak ? 'Built from their games around the date of their highest ' + pk.cls + ' rating: the openings, pace and move quality they had then.' : 'Built from their most recent games, with the newest counting most.') + '</div>' +
       (peak ? '' : '<b>How many games should it learn from?</b><div class="chips" id="bdep">' + [[100, '100'], [200, '200'], [500, '500'], [1000, '1000'], [3000, 'All']].map(o => '<button data-v="' + o[0] + '" class="' + (depth === o[0] ? 'on' : '') + '">' + o[1] + '</button>').join('') + '</div>') +
-      '<div class="mut">Counted from their newest game back; All stops at 3000. Openings and habits come from all of those games. Move quality is checked by the engine on 36 of the most recent. Building takes two to four minutes; more games take longer to download.</div>' +
+      (peak ? '' : '<div class="mut">Counted from their newest game back; All stops at 3000. Openings, habits and thinking time come from these.</div>') +
+      '<div class="row" style="margin:0"><b class="grow">Games the engine checks move by move</b><b id="bqn" style="font-size:18px">' + qual + '</b></div><input type="range" id="bq" min="10" max="150" step="2" value="' + qual + '" aria-label="Games the engine checks">' +
+      '<div class="mut">More games give a truer picture of how good their moves are and what kind of mistakes they make, but take longer to build.</div>' +
+      '<div class="row" style="margin:0"><span class="grow mut">Estimated build time</span><b id="best">' + est() + '</b></div>' +
       '<button class="btn go big" id="bbuild">Build ' + esc(proper) + ' Bot</button><div class="mut" id="bpmsg" hidden></div><div class="pmeter" id="bpbarw" hidden><i id="bpbar" style="width:0"></i></div></div>';
-    $('bback').onclick = () => renderBots(); panel.querySelectorAll('#bver button').forEach(b => b.onclick = () => { peak = b.dataset.v === '1'; draw(); }); panel.querySelectorAll('#bdep button').forEach(b => b.onclick = () => { depth = +b.dataset.v; draw(); });
-    $('bbuild').onclick = async () => { $('bbuild').disabled = true; panel.querySelectorAll('#bver button, #bdep button').forEach(b => b.disabled = true);
+    $('bback').onclick = () => renderBots(); panel.querySelectorAll('#bver button').forEach(b => b.onclick = () => { peak = b.dataset.v === '1'; draw(); }); panel.querySelectorAll('#bdep button').forEach(b => b.onclick = () => { depth = +b.dataset.v; draw(); }); $('bq').oninput = () => { qual = +$('bq').value; $('bqn').textContent = qual; $('best').textContent = est(); };
+    $('bbuild').onclick = async () => { $('bbuild').disabled = true; panel.querySelectorAll('#bver button, #bdep button, #bq').forEach(b => b.disabled = true);
       const say = (t, f) => { const m = $('bpmsg'); if (m) { m.hidden = !t; m.textContent = t || ''; } const w = $('bpbarw'); if (w && f != null) { w.hidden = false; $('bpbar').style.width = (100 * f).toFixed(1) + '%'; } };
-      const P = await botFromPlayer(u, say, () => my === token && view === 'botfound', { peak, depth }); if (my !== token || view !== 'botfound') return;
-      if (typeof P === 'string' || !P) { $('bbuild').disabled = false; panel.querySelectorAll('#bver button, #bdep button').forEach(b => b.disabled = false); $('bpbarw').hidden = true; return say(P || 'Stopped.'); }
+      const P = await botFromPlayer(u, say, () => my === token && view === 'botfound', { peak, depth, qual }); if (my !== token || view !== 'botfound') return;
+      if (typeof P === 'string' || !P) { $('bbuild').disabled = false; panel.querySelectorAll('#bver button, #bdep button, #bq').forEach(b => b.disabled = false); $('bpbarw').hidden = true; return say(P || 'Stopped.'); }
       BOTS = BOTS.filter(b => !(b.kind === 'player' && b.user.toLowerCase() === P.user.toLowerCase() && !!b.peak === !!P.peak)); BOTS.unshift(P); if (!botsSave()) BOTS.shift(); botPage(P, true); }; };
   draw();
 }
