@@ -477,6 +477,14 @@ html.light .idea{background:#edf6ea;border:1px solid #cfe3c8;color:var(--ink)}
 .botc{display:grid;gap:10px}.botrep{line-height:1.5;font-size:13px}
 .tabs button{white-space:nowrap}
 
+/* games joined with a code */
+.rname{display:flex;align-items:center;gap:8px;padding:4px 2px;min-height:38px}.rname b{font-size:15px}.rname .wrt{color:var(--mut);font-size:13px}.rname .wav{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:var(--track);color:var(--mut);flex:0 0 auto}.rname .wav svg{width:20px;height:20px;fill:currentColor}.rname .wav.b{background:var(--ink);color:var(--bg2)}
+.rname .av{position:relative;width:30px;height:30px;border-radius:8px;overflow:hidden;display:grid;place-items:center;flex:0 0 auto}.rname .av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.rname .av svg{width:20px;height:20px;fill:currentColor}
+.rcodebig{font-size:34px;font-weight:900;letter-spacing:8px;text-align:center;font-variant-numeric:tabular-nums;padding:4px 0}
+#rcodeb{border:1px solid var(--line);background:var(--s1);color:var(--ink);font-weight:800;letter-spacing:2px}
+.wml .wm .cb{vertical-align:0}.wml span.wm{display:inline-flex;align-items:center;gap:5px;padding:2px 4px;border-radius:7px}
+.card.wml{display:grid;grid-template-columns:34px 1fr 1fr;gap:4px 8px;align-items:center;max-height:300px;overflow:auto}.card.wml .n{color:var(--mut);font-size:13px;font-variant-numeric:tabular-nums}
+
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -495,7 +503,7 @@ html.light .idea{background:#edf6ea;border:1px solid #cfe3c8;color:var(--ink)}
   </section>
   <section class="panel" id="panel" aria-live="polite"></section>
 </main>
-<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 49</div><div id="ver" title="chess.fun version">v49</div>
+<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 50</div><div id="ver" title="chess.fun version">v50</div>
 <div id="ghost"></div>
 <script>
 function makeEngine(){
@@ -1164,6 +1172,7 @@ let tab = 'drill', view = 'home', session = null, size = 10, token = 0;
 const panel = $('panel');
 function go(t) {
   G.edit = false; const pr = $('promo'); if (pr) pr.remove();
+  if (typeof roomLeave === 'function') roomLeave();
   tab = t; token++; Engine.cancelAll(); G.interactive = false; G.onMove = null;
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === (t === 'games' ? 'stats' : t)));
   stopClock(); $('evalbar').style.display = ''; showBoard(t === 'drill' || t === 'analyze' || t === 'play');
@@ -1334,7 +1343,8 @@ function renderHome() {
     mc('extra', '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>', 'Endgames and settings', 'Endgame trainer, board style, backup').replace('mcard', 'mcard wide') + '</div></div>' +
     '<div class="sec"><h3>Play</h3><div class="menu pair">' +
     mc('coach', '<path d="M4 5h16v11H9l-5 4z"/>', 'Play the coach', 'Every move rated') +
-    mc('bot', '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>', 'Play a bot', CC && ccMyRating() ? 'Set to your level, ' + botLevel : 'Level 600 to 2600') + '</div></div>' +
+    mc('bot', '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>', 'Play a bot', CC && ccMyRating() ? 'Set to your level, ' + botLevel : 'Level 600 to 2600') +
+    mc('friend', '<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-3.5 2.7-6 6-6s6 2.500 6 6M14 14.200c.6-.1 1.300-.2 2-.2 3.300 0 6 2.500 6 6"/>', 'Play a friend', 'Join with a code. You both see the eval bar and move ratings').replace('mcard', 'mcard wide') + '</div></div>' +
     '<div class="sec"><h3>Watch</h3><div class="menu">' +
     mc('spect', '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', 'Spectate on chess.com', 'A friend’s game with move ratings (computer only)').replace('mcard', 'mcard wide') + '</div></div>';
   if ($('ccrow')) $('ccrow').onclick = () => ccHome();
@@ -1346,6 +1356,7 @@ function renderHome() {
   $('start').onclick = startDrill;
   $('coach').onclick = () => startPlay(STARTFEN, 'w', 'home', null, 'coach');
   $('bot').onclick = () => startPlay(STARTFEN, 'w', 'home', null, 'bot');
+  $('friend').onclick = () => roomHome();
 }
 function startSession(ids) {
   session = { queue: ids.slice(), i: 0, total: ids.length, firstRight: 0, missed: [], seen: {}, looks: {}, t0: Date.now(), stat: { first: 0, clean: 0, hint: 0, shown: 0 } };
@@ -3371,7 +3382,7 @@ function renderBots(msg) {
     '<div class="card" style="display:grid;gap:10px"><b>Copy a player</b><div class="mut">Type a chess.com username. chess.fun studies their public games and builds a bot with their openings, their thinking time, their move quality and their rating. It takes a minute or two.</div>' +
       '<div class="row"><input class="fen grow" id="bpuser" placeholder="chess.com username" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="btn go" id="bpgo">Build bot</button></div><div class="mut" id="bpmsg"' + (msg ? '' : ' hidden') + '>' + (msg || '') + '</div><div class="pmeter" id="bpbarw" hidden><i id="bpbar" style="width:0"></i></div></div>' +
     (BOTS.length ? '<h3>Your bots</h3>' + BOTS.map(P => '<div class="card botc" data-b="' + P.id + '"><div class="row">' + botAv(P) + '<span class="grow" style="line-height:1.3"><b>' + esc(P.name) + '</b><br><span class="mut">Rated ' + P.elo + (P.kind === 'player' ? ' · copied from ' + esc(P.user) + ' on ' + P.made : ' · designed by you') + '</span></span></div>' +
-      '<div class="mut botrep" hidden>' + P.report.map(esc).join('<br>') + '</div><div class="row"><button class="btn go grow" data-a="w">Play as White</button><button class="btn grow" data-a="b">Play as Black</button><button class="btn" data-a="info">About</button><button class="btn" data-a="del" aria-label="Delete this bot">✕</button></div></div>').join('') : '') +
+      '<div class="mut botrep" hidden>' + P.report.map(esc).join('<br>') + '</div><div class="row"><button class="btn go grow" data-a="w">Play as White</button><button class="btn grow" data-a="b">Play as Black</button><button class="btn" data-a="code">Challenge code</button><button class="btn" data-a="info">About</button><button class="btn" data-a="del" aria-label="Delete this bot">✕</button></div></div>').join('') : '') +
     '<div class="card" style="display:grid;gap:10px"><b>Design your own</b><input class="fen" id="bfname" placeholder="Bot name" maxlength="24" value="' + esc(BOTF.name) + '">' +
       '<div class="row"><span>Strength</span><span class="grow"></span><b id="bfelov" style="font-size:18px">' + BOTF.elo + '</b></div><input type="range" id="bfelo" min="400" max="2600" step="50" value="' + BOTF.elo + '" style="width:100%;height:30px">' +
       '<div class="mut">Style</div>' + chips('style', [['bal', 'Balanced'], ['attack', 'Attacker'], ['solid', 'Solid'], ['trick', 'Trickster']]) +
@@ -3390,8 +3401,130 @@ function renderBots(msg) {
   $('bfelo').oninput = e => { BOTF.elo = +e.target.value; $('bfelov').textContent = BOTF.elo; }; $('bfname').oninput = e => { BOTF.name = e.target.value; };
   $('bfgo').onclick = () => { const P = botCustom(BOTF); BOTS.unshift(P); if (!botsSave()) BOTS.shift(); BOTF.name = ''; renderBots(); scrollTo(0, 0); };
   panel.querySelectorAll('.botc').forEach(c => { const P = BOTS.find(b => b.id === +c.dataset.b); c.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { const a = b.dataset.a;
-    if (a === 'info') { const r = c.querySelector('.botrep'); r.hidden = !r.hidden; } else if (a === 'del') { if (b.dataset.sure) { BOTS = BOTS.filter(x => x !== P); botsSave(); renderBots(); } else { b.dataset.sure = 1; b.textContent = 'Delete?'; } } else botPlay(P, a); }); });
+    if (a === 'code') { b.disabled = true; b.textContent = 'Making a code…'; roomChallenge(P).then(err => { if (err && view === 'bots') { b.disabled = false; b.textContent = 'Challenge code'; toast('No code', err, false); } }); }
+    else if (a === 'info') { const r = c.querySelector('.botrep'); r.hidden = !r.hidden; } else if (a === 'del') { if (b.dataset.sure) { BOTS = BOTS.filter(x => x !== P); botsSave(); renderBots(); } else { b.dataset.sure = 1; b.textContent = 'Delete?'; } } else botPlay(P, a); }); });
 }
+
+/* ================= games joined with a code: a friend against a friend, or a friend against a bot, with spectators ================= */
+const SB = { url: 'https://gacudgzxdwbmkdoamqca.supabase.co', key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdhY3VkZ3p4ZHdibWtkb2FtcWNhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3MTMzODUsImV4cCI6MjExMzI4OTM4NX0.2xHUaGB0hjd5FX83h0CkHuhtpJsi4Z100PU5wHoOS14' };
+async function rpc(fn, args) { let r; try { r = await fetch(SB.url + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: SB.key, Authorization: 'Bearer ' + SB.key, 'Content-Type': 'application/json' }, body: JSON.stringify(args) }); } catch (e) { throw new Error('net'); } if (!r.ok) throw new Error('net ' + r.status); return r.json(); }
+const rcode = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (const x of crypto.getRandomValues(new Uint8Array(6))) s += A[x % 32]; return s; };
+const rtok = () => [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');
+const seatGet = c => { try { return JSON.parse(localStorage.getItem('mistakeDrills.seat.' + c) || 'null'); } catch (e) { return null; } }, seatSet = (c, s) => { try { localStorage.setItem('mistakeDrills.seat.' + c, JSON.stringify(s)); } catch (e) {} };
+const nickGet = () => { let n = ''; try { n = localStorage.getItem('mistakeDrills.nick') || ''; } catch (e) {} return n || (CC && CC.user) || ''; };
+const roomLink = c => location.origin + location.pathname + '#room=' + c;
+let RM = null, RMF = { side: 'r', tc: 600 };
+function roomHome(msg) {
+  roomLeave(); view = 'roomhome'; token++; Engine.cancelAll(); G.interactive = false; showBoard(false); scrollTo(0, 0);
+  const chips = (key, opts) => '<div class="chips" data-f="' + key + '">' + opts.map(o => '<button data-v="' + o[0] + '" class="' + (String(RMF[key]) === String(o[0]) ? 'on' : '') + '">' + o[1] + '</button>').join('') + '</div>';
+  panel.innerHTML = '<div class="row"><button class="btn" id="rback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>Play a friend</b></div>' +
+    '<div class="mut">Start a game and send your friend the code. You both see the eval bar and a rating for every move while you play. Anyone with the code can watch.</div>' +
+    '<input class="fen" id="rnick" placeholder="Your name" maxlength="24" value="' + esc(nickGet()) + '">' +
+    '<div class="card" style="display:grid;gap:10px"><b>Start a game</b><div class="mut">You play</div>' + chips('side', [['w', 'White'], ['b', 'Black'], ['r', 'Random']]) + '<div class="mut">Time for each player</div>' + chips('tc', [[300, '5 min'], [600, '10 min'], [900, '15 min'], [1800, '30 min']]) + '<button class="btn go" id="rnew">Create game and get a code</button></div>' +
+    '<div class="card" style="display:grid;gap:10px"><b>Have a code?</b><div class="row"><input class="fen grow" id="rcodein" placeholder="6-letter code" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" style="text-transform:uppercase;letter-spacing:3px;font-weight:800"><button class="btn go" id="rjoin">Join</button></div></div>' +
+    '<div class="mut" id="rmsg"' + (msg ? '' : ' hidden') + '>' + esc(msg || '') + '</div>';
+  const say = t => { const m = $('rmsg'); if (m) { m.hidden = !t; m.textContent = t || ''; } }, saveNick = () => { try { localStorage.setItem('mistakeDrills.nick', $('rnick').value.trim().slice(0, 24)); } catch (e) {} };
+  $('rback').onclick = () => go('drill'); $('rnick').oninput = saveNick;
+  panel.querySelectorAll('.chips[data-f] button').forEach(b => b.onclick = () => { RMF[b.parentNode.dataset.f] = b.dataset.v; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
+  $('rnew').onclick = async () => { $('rnew').disabled = true; say('Creating your game…'); const side = RMF.side === 'r' ? (Math.random() < .5 ? 'w' : 'b') : RMF.side, e = await roomCreate('pvp', { tc: +RMF.tc }, side); if (e && view === 'roomhome') { $('rnew').disabled = false; say(e); } };
+  const join = () => { const c = $('rcodein').value.trim().toUpperCase(); if (!/^[A-HJ-NP-Z2-9]{6}$/.test(c)) return say('A code is 6 letters and digits, like K7QM2X.'); roomOpen(c); };
+  $('rjoin').onclick = join; $('rcodein').onkeydown = e => { if (e.key === 'Enter') join(); };
+}
+async function roomCreate(kind, meta, sitAs) {
+  let code = null; try { for (let i = 0; i < 4 && !code; i++) { const c = rcode(); if (await rpc('chess_room_create', { p_code: c, p_kind: kind, p_meta: meta, p_ms: (meta.tc || 600) * 1000 })) code = c; } } catch (e) { return 'I couldn’t reach the game server. Check your internet and try again.'; }
+  if (!code) return 'I couldn’t create a game just now. Try again in a minute.';
+  if (sitAs) { const tok = rtok(); try { if (await rpc('chess_room_sit', { p_code: code, p_side: sitAs, p_tok: tok, p_name: nickGet() || 'Player' })) seatSet(code, { tok, side: sitAs }); } catch (e) {} }
+  roomOpen(code, true); return null;
+}
+function roomLeave() { if (!RM) return; clearInterval(RM.poll); clearInterval(RM.tick); for (const id of ['rtop', 'rbot']) { const d = $(id); if (d) d.remove(); } Engine.cancelTag && Engine.cancelTag('room'); RM = null; }
+async function roomOpen(code, fresh) {
+  roomLeave(); view = 'room'; const my = ++token; Engine.cancelAll(); showBoard(true); $('evalbar').style.display = ''; setBar(null); scrollTo(0, 0); panel.innerHTML = '<div class="mut">Opening game ' + esc(code) + '…</div>';
+  let d; try { d = await rpc('chess_room_get', { p_code: code }); } catch (e) { if (my === token) roomHome('I couldn’t reach the game server. Check your internet and try again.'); return; }
+  if (my !== token) return; if (!d) return roomHome('There is no game with the code ' + code + '. Check it with your friend.');
+  const seat = seatGet(code);
+  RM = { my, code, kind: d.kind, meta: d.meta || {}, start: d.start_fen, ucis: [], sans: [], fens: [d.start_fen], ev: [], cls: [], role: seat ? seat.side : null, tok: seat ? seat.tok : null, names: {}, taken: {}, wms: d.wms, bms: d.bms, movedAt: null, off: 0, result: null, fresh: !!fresh, html: '' };
+  roomApply(d); RM.poll = setInterval(roomPoll, 1200); RM.tick = setInterval(roomTick, 250); roomRender(); roomBot();
+}
+const rTurn = () => RM.fens[RM.fens.length - 1].split(' ')[1];
+const rSee = () => RM.kind === 'pvp' || !RM.role || !!RM.result;          // who sees the eval bar and ratings: both players of a friend game, every spectator, and everyone once the game is over
+const rLeft = side => { const base = side === 'w' ? RM.wms : RM.bms; if (RM.result || !RM.movedAt || rTurn() !== side) return base; return Math.max(0, base - (Date.now() + RM.off - RM.movedAt)); };
+function roomApply(d) {
+  const R = RM; R.off = d.now - Date.now(); R.names = { w: d.white_name, b: d.black_name }; R.taken = { w: d.white_taken, b: d.black_taken }; R.wms = d.wms; R.bms = d.bms; R.movedAt = d.moved_at; const was = R.result; R.result = d.result || null; R.meta = d.meta || R.meta;
+  const mv = d.moves ? d.moves.split(' ') : []; let grew = false;
+  if (mv.length < R.ucis.length || R.ucis.some((u, i) => u !== mv[i])) { R.ucis = []; R.sans = []; R.fens = [R.start]; R.ev = []; R.cls = []; }
+  for (let i = R.ucis.length; i < mv.length; i++) { const f = R.fens[i]; RU.setFen(f); const m = RU.legalList().find(x => x.uci === mv[i]); if (!m) break; R.ucis.push(m.uci); R.sans.push(m.san); R.fens.push(after(f, m.uci)); grew = true; }
+  if (grew) sfx(/x/.test(R.sans[R.sans.length - 1]) ? 'capture' : 'move'); if (R.result && !was) sfx('end');
+  return grew || R.result !== was;
+}
+async function roomPoll() { const R = RM; if (!R || view !== 'room' || token !== R.my) return roomLeave(); if (R.busy) return; let d; try { d = await rpc('chess_room_get', { p_code: R.code }); } catch (e) { R.offline = true; return roomRender(); } if (RM !== R || !d) return; R.offline = false; roomApply(d); roomRender(); roomBot(); }
+function roomEval(i) { const R = RM; if (!R || R.ev[i] || !rSee()) return; R.ev[i] = 'wait'; const fen = R.fens[i];
+  Engine.analyse(fen, R.ev.filter(x => x === 'wait').length > 2 ? 450 : 800, null, { tag: 'room', multipv: 8 }).then(r => { if (RM !== R || R.fens[i] !== fen) return; if (!r) { R.ev[i] = null; return; } R.ev[i] = r;
+    for (const j of [i - 1, i]) if (j >= 0 && R.ucis[j] && typeof R.ev[j] === 'object' && R.ev[j] && typeof R.ev[j + 1] === 'object' && R.ev[j + 1] && !R.cls[j]) R.cls[j] = rate(R.ev[j], R.ev[j + 1], R.ucis[j], R.fens[j + 1], j > 0 && isBad(R.cls[j - 1]), { fenBefore: R.fens[j], prevTo: j > 0 ? R.ucis[j - 1].slice(2, 4) : null });
+    roomRender(); }); }
+const rFmt = ms => { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+function roomTick() { const R = RM; if (!R || view !== 'room') return; for (const [id, side] of [['rct', R.flip ? 'w' : 'b'], ['rcb', R.flip ? 'b' : 'w']]) { const el = $(id); if (el) { const t = rFmt(rLeft(side)); if (el.textContent !== t) el.textContent = t; el.classList.toggle('on', !R.result && rTurn() === side && !!R.movedAt); } }
+  if (!R.result && R.movedAt && R.role && R.tok && !R.flagging) { const t = rTurn(), botSide = R.kind === 'bot' ? (R.meta.human === 'w' ? 'b' : 'w') : null;       // a seated player's device calls time: its own flag, the opponent's, or the bot's
+    if (rLeft(t) <= 0) { R.flagging = true; rpc('chess_room_end', { p_code: R.code, p_tok: R.tok, p_result: (t === 'w' ? '0-1' : '1-0') + ' on time' }).catch(() => {}).then(() => { R.flagging = false; }); } } }
+async function roomSend(uci, wms, bms) {                  // returns true when the server took the move
+  const R = RM, n = R.ucis.length, f = R.fens[n]; RU.setFen(f); const m = RU.legalList().find(x => x.uci === uci); if (!m) return false; const f2 = after(f, uci); RU.setFen(f2); const none = !RU.legalList().length, res = none ? (RU.inCheck() ? (f.split(' ')[1] === 'w' ? '1-0' : '0-1') + ' checkmate' : '1/2-1/2 stalemate') : null;
+  R.busy = true; let ok = false; try { ok = await rpc('chess_room_move', { p_code: R.code, p_tok: R.tok, p_n: n, p_uci: uci, p_wms: Math.round(wms), p_bms: Math.round(bms), p_result: res }); } catch (e) {} R.busy = false; if (RM !== R) return false;
+  if (ok) { R.ucis.push(m.uci); R.sans.push(m.san); R.fens.push(f2); const now = Date.now() + R.off; R.wms = Math.round(wms); R.bms = Math.round(bms); R.movedAt = now; if (res) R.result = res; sfx(/x/.test(m.san) ? 'capture' : 'move'); }
+  return ok;
+}
+async function roomMyMove(uci) { const R = RM; if (!R || R.result || R.role !== rTurn()) return; G.interactive = false; const t = rTurn(), w = t === 'w' ? rLeft('w') : R.wms, b = t === 'b' ? rLeft('b') : R.bms;
+  const ok = await roomSend(uci, w, b); if (RM !== R) return; if (!ok) { toast('Move not sent', 'Checking the game again…', false); R.html = ''; await roomPoll(); return; } R.html = ''; roomRender(); roomBot(); }
+async function roomBot() {                                // in a bot game, the bot runs on the human player's device
+  const R = RM; if (!R || R.kind !== 'bot' || !R.role || R.result || R.botBusy || !R.meta.bot) return; const botSide = R.meta.human === 'w' ? 'b' : 'w'; if (R.role === botSide || rTurn() !== botSide) return;
+  R.botBusy = true; const n = R.ucis.length, t0 = performance.now(), left = (botSide === 'w' ? R.wms : R.bms) / 1000;
+  let r = null; try { r = await personaPick(R.fens[n], R.meta.bot, n, R.ucis[n - 1], left); } catch (e) {} if (RM !== R || R.ucis.length !== n) { R.botBusy = false; return; }
+  let uci = r && r.uci; RU.setFen(R.fens[n]); const legal = RU.legalList(); if (!uci || !legal.find(x => x.uci === uci)) uci = legal[0] && legal[0].uci; if (!uci) { R.botBusy = false; return; }
+  const wait = (r ? r.think : 1) * 1000 - (performance.now() - t0); if (wait > 0) await sleep(wait); if (RM !== R || R.ucis.length !== n || R.result) { R.botBusy = false; return; }
+  const w = botSide === 'w' ? rLeft('w') : R.wms, b = botSide === 'b' ? rLeft('b') : R.bms; await roomSend(uci, w, b); R.botBusy = false; if (RM === R) { R.html = ''; roomRender(); }
+}
+function roomBars() {
+  const R = RM, sec = $('boardsec'); if (!$('rtop')) { const mk = id => { const d = document.createElement('div'); d.className = 'wname rname'; d.id = id; return d; }; sec.insertBefore(mk('rtop'), sec.firstChild); sec.querySelector('.bwrap').after(mk('rbot')); }
+  const bot = R.kind === 'bot' ? R.meta.bot : null, botSide = bot ? (R.meta.human === 'w' ? 'b' : 'w') : null;
+  for (const [id, side] of [['rtop', R.flip ? 'w' : 'b'], ['rbot', R.flip ? 'b' : 'w']]) { const isBot = side === botSide, nm = isBot ? bot.name : R.names[side] || (R.taken[side] ? (side === 'w' ? 'White' : 'Black') : 'Waiting for a player…');
+    const h = (isBot ? botAv(bot, 'sm') : '<span class="wav ' + side + '">' + AVSVG + '</span>') + '<b>' + esc(nm) + '</b>' + (isBot ? '<span class="wrt">(' + bot.elo + ')</span>' : '') + (R.role === side ? '<span class="wrt">you</span>' : '') + '<span class="grow"></span><span class="wclk" id="' + (id === 'rtop' ? 'rct' : 'rcb') + '">' + rFmt(rLeft(side)) + '</span>';
+    if ($(id)._h !== h) { $(id).innerHTML = h; $(id)._h = h; } }
+}
+function roomRender() {
+  const R = RM; if (!R || view !== 'room') return; const n = R.ucis.length, f = R.fens[n], turn = rTurn(), see = rSee(), u = R.ucis[n - 1];
+  R.flip = R.role ? R.role === 'b' : (R.kind === 'bot' && R.meta.human === 'b');
+  if (see) for (let i = Math.max(0, n - 40); i <= n; i++) roomEval(i);
+  const c = see && n ? R.cls[n - 1] : null, key = f + '|' + (c || '') + '|' + R.flip;
+  if (R.posKey !== key) { R.posKey = key; setPos(f, { flip: R.flip, last: u ? [u.slice(0, 2), u.slice(2, 4)] : [], badge: c ? bdgOf(c, rankOf(R.ev[n - 1], u), SQI(u.slice(2, 4))) : null }); }
+  const e = see ? R.ev[n] : null; if (e && typeof e === 'object') setBar(e, turn); else setBar(null); $('evalbar').style.visibility = see ? '' : 'hidden';
+  const mine = R.role === turn && !R.result && (R.kind === 'bot' || (R.taken.w && R.taken.b)); G.interactive = mine; G.onMove = mine ? roomMyMove : null;
+  roomBars();
+  const human = R.kind === 'bot' ? R.meta.human || 'w' : null, free = R.kind === 'bot' ? (!R.taken[human] ? [human] : []) : ['w', 'b'].filter(s => !R.taken[s]);
+  const who = s => s === 'w' ? 'White' : 'Black', resTxt = r => { const [a, ...b] = r.split(' '); return (a === '1-0' ? 'White won' : a === '0-1' ? 'Black won' : 'Draw') + (b.length ? ' by ' + b.join(' ').replace('on time', 'time').replace('resigned', 'resignation') : ''); };
+  const status = R.result ? resTxt(R.result) : R.kind === 'pvp' && !(R.taken.w && R.taken.b) ? 'Waiting for the other player' : R.role === turn ? 'Your move' : who(turn) + ' to move';
+  let ml = ''; const pill = i => see ? (R.cls[i] ? cbadge(R.cls[i], rankOf(R.ev[i], R.ucis[i])) : '<i class="pend">…</i>') : '';
+  const first = R.start.split(' ')[1], off = first === 'b' ? 1 : 0, cell = i => i < 0 || i >= n ? '<span></span>' : '<span class="wm' + (i === n - 1 ? ' on' : '') + '">' + esc(R.sans[i]) + ' ' + pill(i) + '</span>';
+  for (let r = 0; r * 2 - off < n; r++) ml += '<span class="n">' + (r + 1) + '.</span>' + cell(r * 2 - off) + cell(r * 2 + 1 - off);
+  const share = (R.kind === 'pvp' && !(R.taken.w && R.taken.b)) || (R.kind === 'bot' && !R.taken[human]) || R.fresh;
+  const html = '<div class="row"><button class="btn" id="rback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><span class="grow wsd"><b>' + esc(status) + '</b>' + (R.offline ? '<small>Connection lost. Trying again…</small>' : !R.role ? '<small>You are watching</small>' : '') + '</span><button class="rushclock" id="rcodeb" style="font-size:13px;cursor:pointer" title="Copy the link to this game">' + R.code + '</button></div>' +
+    (share ? '<div class="card" style="display:grid;gap:8px"><div>' + (R.kind === 'bot' ? 'Send this to the person who should play <b>' + esc(R.meta.bot.name) + '</b>. Open the same code yourself to watch.' : 'Send this to your friend. The game starts when they join.') + '</div><div class="rcodebig">' + R.code + '</div><input class="fen" id="rlink" readonly value="' + esc(roomLink(R.code)) + '"><button class="btn go" id="rcopy">Copy the link</button></div>' : '') +
+    (!R.role && free.length && !R.result ? '<div class="row">' + free.map(s => '<button class="btn go grow" data-sit="' + s + '">' + (R.kind === 'bot' ? 'Play ' + esc(R.meta.bot.name) + ' as ' + who(s) : 'Play as ' + who(s)) + '</button>').join('') + '</div><div class="mut">Or just stay here to watch.</div>' : '') +
+    (see ? qkey() : R.kind === 'bot' && R.role ? '<div class="mut">Move ratings appear when the game is over. Anyone watching sees them live.</div>' : '') +
+    '<div class="card wml">' + (ml || '<span class="mut" style="grid-column:1/-1">Moves appear here.</span>') + '</div>' +
+    (R.role && !R.result && n >= 1 ? '<button class="btn warn" id="rresign">Resign</button>' : '') +
+    (R.result ? '<button class="btn go" id="ranalyze">Look through the game</button>' : '');
+  if (html === R.html) return; R.html = html; const keep = panel.querySelector('.wml') ? panel.querySelector('.wml').scrollTop : null; panel.innerHTML = html;
+  const box = panel.querySelector('.wml'); if (box) box.scrollTop = box.scrollHeight;
+  const copy = async () => { let ok = false; try { await navigator.clipboard.writeText(roomLink(R.code)); ok = true; } catch (e) {} if (ok) toast('Link copied', 'Send it to your friend. The code is ' + R.code + '.', true); else { const i = $('rlink'); if (i) { i.focus(); i.select(); } } R.fresh = true; };
+  $('rback').onclick = () => { roomLeave(); roomHome(); }; $('rcodeb').onclick = copy; if ($('rcopy')) $('rcopy').onclick = copy; if ($('rlink')) $('rlink').onclick = e => e.target.select();
+  panel.querySelectorAll('[data-sit]').forEach(b => b.onclick = async () => { b.disabled = true; const tok = rtok(), side = b.dataset.sit; let ok = false; try { ok = await rpc('chess_room_sit', { p_code: R.code, p_side: side, p_tok: tok, p_name: nickGet() || (side === 'w' ? 'White' : 'Black') }); } catch (e) {}
+    if (RM !== R) return; if (ok) { R.role = side; R.tok = tok; R.fresh = false; seatSet(R.code, { tok, side }); R.taken[side] = true; R.names[side] = nickGet() || R.names[side]; R.html = ''; R.posKey = ''; roomRender(); roomBot(); } else { toast('That seat was just taken', 'You can still watch.', false); roomPoll(); } });
+  if ($('rresign')) $('rresign').onclick = async e => { if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = 'Tap again to resign'; return; } try { await rpc('chess_room_end', { p_code: R.code, p_tok: R.tok, p_result: (R.role === 'w' ? '0-1' : '1-0') + ' resigned' }); } catch (x) {} roomPoll(); };
+  if ($('ranalyze')) $('ranalyze').onclick = () => { const st = R.start, mv = R.ucis.slice(), fl = R.flip; roomLeave(); AN = { start: st, moves: mv, flip: fl, k: mv.length }; go('analyze'); };
+}
+function roomChallenge(P) {                               // a code that pairs someone against this bot
+  const bot = JSON.parse(JSON.stringify(P)); return roomCreate('bot', { tc: P.tc || 600, bot, human: 'w', by: nickGet() }, null);
+}
+function roomHash() { const m = /^#room=([A-HJ-NP-Z2-9]{6})$/i.exec(location.hash); if (m) roomOpen(m[1].toUpperCase()); }
+addEventListener('load', () => setTimeout(roomHash, 350)); addEventListener('hashchange', roomHash);
 
 /* ---------- high-tech effects: background network, bursts, ripples, count-ups, haptics ---------- */
 const FXOK = !matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -3457,7 +3590,7 @@ function fx(k) {           // called for every sound cue, even when sound is off
 }
 
 fxInit();
-if (new URLSearchParams(location.search).get('t')) window.__bk = () => ({ BK, BDECK, PZ, G, PS }); window.__t = { view: () => view, ED: () => ED, AN: () => AN, editFen: () => editFen(), go, ANEV: () => ANEV, renderAnalyze: () => renderAnalyze(), ccHome, ccNotes, renderBots, botFromPlayer, botCustom, personaPick, BOTS: () => BOTS, PL: () => PL, shareReview, importGame: (t, m) => importGame(t, m), RV: () => RV, GAMES: () => GAMES, openReview: g => openReview(g), CC: () => CC, MYGAMES: () => MYGAMES, REVIEWS: () => REVIEWS }; window.__wl = () => WL; window.__ocr = { ocrWorker, ocrName, wCrops, wCropV, wWhoParse, wClockSecs, ocrDigits, wLastMover, wSame, wPlausible, wOdd }; window.__sc = { scDetect, scRead, scLearn, scLoad, scVideo, scSquares, get T() { return SCT; } }; window.__an = f => { AN = { start: f, moves: [], flip: false }; go('analyze'); };
+if (new URLSearchParams(location.search).get('t')) window.__bk = () => ({ BK, BDECK, PZ, G, PS }); window.__t = { view: () => view, ED: () => ED, AN: () => AN, editFen: () => editFen(), go, ANEV: () => ANEV, renderAnalyze: () => renderAnalyze(), ccHome, ccNotes, roomHome, roomOpen, RM: () => RM, renderBots, botFromPlayer, botCustom, personaPick, BOTS: () => BOTS, PL: () => PL, shareReview, importGame: (t, m) => importGame(t, m), RV: () => RV, GAMES: () => GAMES, openReview: g => openReview(g), CC: () => CC, MYGAMES: () => MYGAMES, REVIEWS: () => REVIEWS }; window.__wl = () => WL; window.__ocr = { ocrWorker, ocrName, wCrops, wCropV, wWhoParse, wClockSecs, ocrDigits, wLastMover, wSame, wPlausible, wOdd }; window.__sc = { scDetect, scRead, scLearn, scLoad, scVideo, scSquares, get T() { return SCT; } }; window.__an = f => { AN = { start: f, moves: [], flip: false }; go('analyze'); };
 go('drill');
 }
 </script>

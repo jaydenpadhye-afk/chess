@@ -1,7 +1,7 @@
 /* Offline helper: keeps a copy of both apps and the Stockfish engine on the device.
    Pages: the newest version from the internet whenever it answers within 3 seconds, otherwise the saved copy (so it still opens offline).
    Everything else (engine files, icons): the saved copy right away, refreshed in the background. */
-const CACHE = 'chess-offline-v20';
+const CACHE = 'chess-offline-v21';
 const FILES = ['./', './index.html', './openings/', './openings/index.html', './drills/', './drills/index.html',
   './drills/stockfish-19-lite-single.js', './drills/stockfish-19-lite-single.wasm', './drills/stockfish-license.txt',
   './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
