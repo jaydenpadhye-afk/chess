@@ -467,6 +467,16 @@ html.light .gcard{border-bottom:1px solid var(--line);border-radius:0}
 #ver{position:fixed;left:8px;bottom:6px;font-size:11px;font-weight:700;color:var(--mut);background:var(--s1);border:1px solid var(--line);border-radius:6px;padding:1px 6px;z-index:40;font-variant-numeric:tabular-nums;pointer-events:none}
 html.light .idea{background:#edf6ea;border:1px solid #cfe3c8;color:var(--ink)}
 
+/* stats from the chess.com account, and Make a Bot */
+.strec{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.strec div{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--s1);display:grid;gap:1px}.strec span{font-size:12px;color:var(--mut)}.strec b{font-size:22px;font-variant-numeric:tabular-nums}.strec small{font-size:11.5px;color:var(--mut)}
+.wdl2{display:flex;height:10px;border-radius:99px;overflow:hidden;background:var(--track);flex:1;min-width:60px}.wdl2 .w{background:#2a9d5c}.wdl2 .d{background:#aab4be}.wdl2 .l{background:#cf3f35}
+.strow{display:flex;align-items:center;gap:10px;font-size:13.5px}.strow>span:first-child{min-width:86px;color:var(--mut)}.strow b{min-width:44px;text-align:right;font-variant-numeric:tabular-nums}
+.av.inv img{filter:invert(1)}.av.inv{background:var(--ink);color:var(--bg2)}
+.acct .av,.botc .av,.card .av{position:relative;width:40px;height:40px;border-radius:10px;background:var(--s2);flex:0 0 auto;overflow:hidden;display:grid;place-items:center;color:var(--mut)}.card .av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.card .av svg{width:26px;height:26px;fill:currentColor}
+.card .av.inv{background:var(--ink);color:var(--bg2)}
+.botc{display:grid;gap:10px}.botrep{line-height:1.5;font-size:13px}
+.tabs button{white-space:nowrap}
+
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -475,7 +485,7 @@ html.light .idea{background:#edf6ea;border:1px solid #cfe3c8;color:var(--ink)}
 <div class="top"><div class="in">
   <div class="logo" id="logo"></div><div class="brand">chess<span>.fun</span></div>
   <div class="eng" id="eng"><i></i><span>Starting engine…</span></div><button id="themeb" aria-label="Switch between light and dark" title="Light / dark"></button>
-  <div class="tabs" id="tabs"><button data-t="drill">Home</button><button data-t="games">Games</button><button data-t="analyze">Analyze</button><button data-t="stats">Stats</button></div>
+  <div class="tabs" id="tabs"><button data-t="drill">Training</button><button data-t="analyze">Analyze</button><button data-t="stats">Stats</button><button data-t="bots">Make a Bot</button></div>
 </div></div>
 <main id="main" class="two">
   <section id="boardsec">
@@ -485,7 +495,7 @@ html.light .idea{background:#edf6ea;border:1px solid #cfe3c8;color:var(--ink)}
   </section>
   <section class="panel" id="panel" aria-live="polite"></section>
 </main>
-<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 48</div><div id="ver" title="chess.fun version">v48</div>
+<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 49</div><div id="ver" title="chess.fun version">v49</div>
 <div id="ghost"></div>
 <script>
 function makeEngine(){
@@ -1155,10 +1165,10 @@ const panel = $('panel');
 function go(t) {
   G.edit = false; const pr = $('promo'); if (pr) pr.remove();
   tab = t; token++; Engine.cancelAll(); G.interactive = false; G.onMove = null;
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === (t === 'games' ? 'stats' : t)));
   stopClock(); $('evalbar').style.display = ''; showBoard(t === 'drill' || t === 'analyze' || t === 'play');
   if (t === 'drill') { if (session && view === 'card') nextCard(true); else renderHome(); }
-  else if (t === 'games') renderGames(); else if (t === 'stats') renderStats(); else if (t === 'play') renderPlay(); else renderAnalyze();
+  else if (t === 'games') renderGames(); else if (t === 'stats') renderStats(); else if (t === 'bots') renderBots(); else if (t === 'play') renderPlay(); else renderAnalyze();
   scrollTo(0, 0);
 }
 function showBoard(on) { $('boardsec').style.display = on ? '' : 'none'; $('main').classList.toggle('two', on); }
@@ -1171,6 +1181,13 @@ const ccSave = () => { try { CC ? localStorage.setItem('mistakeDrills.cc', JSON.
 const AVSVG = '<svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4.2"/><path d="M3.5 22c0-5 3.8-8 8.5-8s8.5 3 8.5 8z"/></svg>';
 const ccGet = async url => { let r; try { r = await fetch(/^https:/.test(url) ? url : 'https://api.chess.com/pub/' + url); } catch (e) { throw new Error('net'); } if (r.status === 404) throw new Error('404'); if (!r.ok) throw new Error('net'); return r.json(); };
 const ccAv = () => '<span class="av">' + AVSVG + (CC && CC.avatar ? '<img src="' + esc(CC.avatar) + '" alt="" onerror="this.remove()">' : '') + '</span>';
+const ccMyRating = () => CC && CC.r ? (CC.r.rapid || CC.r.blitz || CC.r.bullet || CC.r.daily || 0) : 0;
+let CCW = null;
+function ccWeakThemes() {                                 // puzzle themes that match where your reviewed chess.com games go wrong
+  if (!CC) return []; const R = MYGAMES.filter(g => g.me && REVIEWS[g.id]); if (R.length < 2) return []; if (CCW && CCW.n === R.length) return CCW.t;
+  const ph = { o: [0, 0], m: [0, 0], e: [0, 0] }; for (const g of R) { buildGame(g); const c = REVIEWS[g.id].cls; for (let i = g.me === 'w' ? 0 : 1; i < c.length; i += 2) { const k = parseFen(g.fens[i]).filter(Boolean).length <= 14 ? 'e' : i < 20 ? 'o' : 'm'; ph[k][1]++; if (['mistake', 'blunder', 'miss'].includes(c[i])) ph[k][0]++; } }
+  const rate = k => ph[k][1] >= 8 ? ph[k][0] / ph[k][1] : -1, w = ['o', 'm', 'e'].sort((a, b) => rate(b) - rate(a))[0]; CCW = { n: R.length, t: rate(w) > 0 ? { o: ['Opening'], m: ['Middlegame', 'Fork', 'Pin'], e: ['Endgame'] }[w] : [] }; return CCW.t;
+}
 const ccTodo = () => MYGAMES.filter(g => g.url && g.me && !REVIEWS[g.id]);
 const ccRatings = () => CC ? [['Rapid', CC.r.rapid], ['Blitz', CC.r.blitz], ['Bullet', CC.r.bullet], ['Daily', CC.r.daily]].filter(x => x[1]) : [];
 function ccRow() {
@@ -1185,6 +1202,7 @@ async function ccConnect(name) {
   let st = {}; try { st = await ccGet('player/' + u + '/stats'); } catch (e) {}
   const rt = k => st[k] && st[k].last && st[k].last.rating || null;
   CC = { user: (p.url || '').split('/').pop() || p.username || u, avatar: p.avatar || '', r: { rapid: rt('chess_rapid'), blitz: rt('chess_blitz'), bullet: rt('chess_bullet'), daily: rt('chess_daily') }, at: 0 }; ccSave();
+  { let own = null; try { own = localStorage.getItem('mistakeDrills.botLevel'); } catch (e) {} const r = ccMyRating(); if (!own && r) botLevel = Math.max(600, Math.min(2600, Math.round(r / 100) * 100)); }
   for (const g of MYGAMES) for (const side of ['w', 'b']) if (!g.me && g.names && (g.names[side === 'w' ? 0 : 1] || '').toLowerCase() === u) g.me = side;
   return null;
 }
@@ -1307,7 +1325,8 @@ function renderHome() {
   setPos(STARTFEN, { flip: false }); setBar(null); $('turnline').textContent = '';
   const mc = (id, ic, t, sub, go) => '<button class="btn big mcard' + (go ? ' go' : '') + '" id="' + id + '"><span class="mi"><svg viewBox="0 0 24 24">' + ic + '</svg></span><span class="mt"><b>' + t + '</b><small>' + sub + '</small></span></button>';
   const due = dueList().length, mast = pickedLines().filter(i => BDECK.p && BDECK.p[i] && BDECK.p[i].done).length;
-  panel.innerHTML = ccRow() + '<div class="hud"><div><b>' + SK.r + '</b><span>Skill rating</span></div><div><b>' + PS.r + '</b><span>Puzzle rating</span></div><div><b>' + PS.streak + '</b><span>Puzzle streak</span></div></div>' +
+  const fy = CC ? ccNotes().filter(n => n.b).slice(0, 2) : [];
+  panel.innerHTML = ccRow() + (fy.length ? '<div class="card" style="display:grid;gap:0"><h3 style="margin-bottom:4px">For you, from your chess.com games</h3>' + fy.map(n => '<div class="note"><p>' + n.t + '</p><button class="btn" data-na="' + n.a + '">' + n.b + '</button></div>').join('') + '</div>' : '') + '<div class="hud"><div><b>' + SK.r + '</b><span>Skill rating</span></div><div><b>' + PS.r + '</b><span>Puzzle rating</span></div><div><b>' + PS.streak + '</b><span>Puzzle streak</span></div></div>' +
     '<div class="sec"><h3>Train</h3><div class="menu">' +
     mc('start', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>', 'Start drilling', 'Your own mistakes plus tactics, ' + due + ' ready', true) +
     mc('puzb', '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>', 'Puzzles', 'Rush best ' + PS.rushBest) +
@@ -1315,10 +1334,11 @@ function renderHome() {
     mc('extra', '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>', 'Endgames and settings', 'Endgame trainer, board style, backup').replace('mcard', 'mcard wide') + '</div></div>' +
     '<div class="sec"><h3>Play</h3><div class="menu pair">' +
     mc('coach', '<path d="M4 5h16v11H9l-5 4z"/>', 'Play the coach', 'Every move rated') +
-    mc('bot', '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>', 'Play a bot', 'Level 600 to 2600') + '</div></div>' +
+    mc('bot', '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>', 'Play a bot', CC && ccMyRating() ? 'Set to your level, ' + botLevel : 'Level 600 to 2600') + '</div></div>' +
     '<div class="sec"><h3>Watch</h3><div class="menu">' +
     mc('spect', '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', 'Spectate on chess.com', 'A friend’s game with move ratings (computer only)').replace('mcard', 'mcard wide') + '</div></div>';
   if ($('ccrow')) $('ccrow').onclick = () => ccHome();
+  panel.querySelectorAll('[data-na]').forEach(b => b.onclick = () => { const a = b.dataset.na; if (a === 'open') { BK = null; pickOpenings(); } else if (a === 'puz') puzzleHome(); else if (a === 'end') extraHome(); else startDrill(); });
   $('bookb').onclick = () => { BK = null; pickOpenings(); };
   $('puzb').onclick = () => puzzleHome();
   $('extra').onclick = () => extraHome();
@@ -1535,6 +1555,7 @@ function renderList() {
 let STF = 'all', STOPEN = null;
 function renderStats() {
   view = 'stats'; showBoard(false);
+  if (CC && (!CC.sum || Date.now() - CC.sum.at > 6 * 3600e3) && !renderStats.busy && navigator.onLine !== false) { renderStats.busy = true; ccStatsLoad().then(e => { renderStats.busy = false; if (view === 'stats') { renderStats(); if (e && e !== 'none') toast('chess.com', e, false); } }); }
   const c = counts(), isBot = g => /^(bot|coach)-/.test(g.opp || ''), ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
   const games = GAMES.filter(g => g.me && (STF === 'all' || (STF === 'bot') === isBot(g)));
   let W = 0, D = 0, L = 0, total = 0, reviewed = 0; const cnt = {}, where = {};
@@ -1547,7 +1568,7 @@ function renderStats() {
   const L60 = SK.log.slice(-60), pts = [800].concat(L60.map(x => x[3])), lo = Math.min(...pts) - 10, hi = Math.max(...pts) + 10;
   const lines = pickedLines().filter(i => BDECK.p && BDECK.p[i] && BDECK.p[i].done).length, solved = Object.values(PS.done).filter(x => x === 1).length;
   const tile = (id, big, small) => '<button class="stile" id="' + id + '"><b>' + big + '</b><span>' + small + '</span></button>';
-  panel.innerHTML = '<h2>Stats</h2>' +
+  panel.innerHTML = '<h2>Stats</h2>' + ccStatsHtml() + '<button class="btn" id="stgames">Your games and reviews (' + GAMES.length + ')</button><h3>On chess.fun</h3>' +
     '<div class="hud"><div><b>' + SK.r + '</b><span>Skill rating</span></div><div><b>' + PS.r + '</b><span>Puzzle rating</span></div><div><b>' + (wr === null ? '–' : wr + '%') + '</b><span>Win rate</span></div></div>' +
     (pts.length > 2 ? '<svg class="spark" viewBox="0 -2 100 34" preserveAspectRatio="none"><polyline points="' + pts.map((v, i) => (100 * i / (pts.length - 1)).toFixed(1) + ',' + (30 - 28 * (v - lo) / (hi - lo)).toFixed(1)).join(' ') + '"/></svg>' : '') +
     '<div class="thchips" id="stf">' + [['all', 'All games'], ['people', 'vs people'], ['bot', 'vs bot & coach']].map(x => '<button class="' + (STF === x[0] ? 'on' : '') + '" data-f="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>' +
@@ -1563,6 +1584,7 @@ function renderStats() {
     '<div class="row"><button class="btn" id="sndt">Sound: ' + (soundOn ? 'on' : 'off') + '</button><button class="btn" id="browse">All positions</button><button class="btn" id="sft">Safety check: ' + (safetyOn ? 'on' : 'off') + '</button></div>' +
     '<div class="row"><button class="btn warn" id="reset">Reset my progress</button></div>';
   $('browse').onclick = renderList;
+  $('stgames').onclick = () => go('games'); if ($('stcc')) $('stcc').onclick = () => ccHome(); if ($('strf')) $('strf').onclick = async () => { $('strf').disabled = true; $('strf').textContent = 'Refreshing…'; const e = await ccStatsLoad(); if (view === 'stats') { renderStats(); if (e && e !== 'none') toast('chess.com', e, false); } };
   panel.querySelectorAll('#stf button').forEach(b => b.onclick = () => { STF = b.dataset.f; STOPEN = null; renderStats(); });
   panel.querySelectorAll('.mrow').forEach(b => b.onclick = () => { STOPEN = STOPEN === b.dataset.k ? null : b.dataset.k; renderStats(); });
   panel.querySelectorAll('[data-see]').forEach(b => b.onclick = e => { e.stopPropagation(); const w = where[b.dataset.see], g = GAMES.find(x => x.id === w.g); if (!g) return; openReview(g); setTimeout(() => { if (RV && RV.g === g) { RV.k = w.k + 1; drawReview(); } }, 80); });
@@ -1888,12 +1910,13 @@ function insightsHtml() {
 let RV = null;
 function renderGames() {
   view = 'games'; showBoard(false);
-  panel.innerHTML = '<div><h2>Your games</h2><div class="mut">Full games you’ve sent. Open one to see every move rated by the engine, then play on from any move.</div></div>' +
+  panel.innerHTML = '<div class="row"><button class="btn ghost" id="gsback">‹ Stats</button></div><div><h2>Your games</h2><div class="mut">Full games you’ve sent. Open one to see every move rated by the engine, then play on from any move.</div></div>' +
     GAMES.map(g => '<button class="gcard" data-g="' + g.id + '"><span class="grow"><b>' + esc(g.title) + '</b><br><span class="mut">' + esc(g.date) + ' · ' + Math.ceil(g.san.split(' ').length / 2) + ' moves · ' + esc(g.result) + (g.me ? ' · you were ' + (g.me === 'w' ? 'White' : 'Black') : '') + ' · 3 min</span></span><span style="font-size:20px;color:var(--mut)">›</span></button>').join('') +
     '<div class="card" style="display:grid;gap:8px"><h3>Add a game</h3><div class="mut">On chess.com open the game, tap Share → PGN, copy it and paste it here. A plain move list (1. e4 e5 2. Nf3 …) works too.</div><textarea id="pgn" class="fen" rows="4" placeholder="Paste PGN or moves here"></textarea><div class="row"><span class="mut">I was</span><div class="chips" style="flex:1"><button id="iw" class="on">White</button><button id="ib">Black</button></div><button class="btn go" id="iadd">Add game</button></div><div class="mut" id="imsg"></div></div>';
   let ime = 'w'; $('iw').onclick = () => { ime = 'w'; $('iw').classList.add('on'); $('ib').classList.remove('on'); }; $('ib').onclick = () => { ime = 'b'; $('ib').classList.add('on'); $('iw').classList.remove('on'); };
   $('iadd').onclick = () => { const r = importGame($('pgn').value, ime); if (typeof r === 'string') { $('imsg').textContent = r; return; } openReview(r); };
   panel.querySelectorAll('[data-g]').forEach(b => b.onclick = () => openReview(GAMES.find(g => g.id === +b.dataset.g)));
+  $('gsback').onclick = () => go('stats');
 }
 async function openReview(g) {
   buildGame(g); RV = { g, k: 0, flip: g.me === 'b' }; view = 'review'; showBoard(true); scrollTo(0, 0);
@@ -1961,8 +1984,8 @@ function botOpt(e = botElo) { return e < 1000 ? { skill: 0, go: 'go depth 1' } :
 function botAdj(d) { botElo = Math.max(700, Math.min(2600, Math.round(botElo + d))); try { localStorage.setItem('mistakeDrills.bot', botElo); } catch (e) {} const b = document.querySelector('[data-l="0"]'); if (b) b.textContent = 'Adaptive · ' + botElo; }
 // Human-like weakening: look only a few moves deep (so deep tactics are missed), then usually pick a good move,
 // sometimes a slightly worse one, and almost never one that throws away a piece that is simply hanging.
-async function botPick(fen, elo) {
-  const depth = Math.max(2, Math.min(16, Math.round(2 + (elo - 600) / 1000 * 7))), temp = 14 * Math.exp(-(elo - 600) / 480);
+async function botPick(fen, elo, opt) {
+  const depth = Math.max(2, Math.min(16, Math.round(2 + (elo - 600) / 1000 * 7))), temp = 14 * Math.exp(-(elo - 600) / 480) * (opt && opt.tm || 1);
   const r = await Engine.analyse(fen, 400, null, { multipv: 6, go: elo >= 2000 ? 'go movetime ' + (elo >= 2400 ? 350 : 200) : 'go depth ' + depth });
   if (!r) return null;
   // Once the game is decided (a big advantage, a forced mate, or a bare endgame), play it out properly:
@@ -1976,7 +1999,7 @@ async function botPick(fen, elo) {
   if (lines.length < 2) return r.best || r.pv[0] || null;
   // how much worse than the best move: winning chances lost, plus material-sized losses even when the game is already decided
   const bw = Math.max(...lines.map(x => winp(x.score))), bc = Math.max(...lines.map(x => x.score));
-  const w = lines.map(x => Math.exp(-((bw - winp(x.score)) + 4 * Math.min(bc - x.score, 900) / 100) / temp));
+  const w = lines.map(x => Math.exp(-((bw - winp(x.score)) + 4 * Math.min(bc - x.score, 900) / 100) / temp) * (opt && opt.bias ? opt.bias(x.pv[0]) : 1));
   let t = Math.random() * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < lines.length; i++) { t -= w[i]; if (t <= 0) return lines[i].pv[0]; }
   return lines[0].pv[0];
@@ -1993,14 +2016,14 @@ function startPlay(fen, side, origin, src, mode = 'coach', clk) {
     me = side === 'w' ? w : b; opp = side === 'w' ? b : w;
     const ot = t.filter((_, i) => (i % 2 ? 'b' : 'w') !== side && i >= 8); if (ot.length) oppAvg = ot.reduce((a, x) => a + x, 0) / ot.length;
   } else if (clk) { me = clk.me; opp = clk.opp; oppAvg = clk.avg || 4; } else if (fen === STARTFEN) me = opp = 180; else { const mv = +(fen.split(' ')[5] || 1) || 1; me = opp = Math.max(40, 180 - mv * 5); }
-  PL = { mode,  mv0: src ? Math.floor(src.at / 2) + 1 : (+(fen.split(' ')[5] || 1) || 1), start: fen, side, origin, moves: [], cls: [], note: null, me0: me, opp0: opp, me, opp, oppAvg, over: null, pre: null };
+  PL = { persona: origin === 'bots' ? PERSONA : null, mode,  mv0: src ? Math.floor(src.at / 2) + 1 : (+(fen.split(' ')[5] || 1) || 1), start: fen, side, origin, moves: [], cls: [], note: null, me0: me, opp0: opp, me, opp, oppAvg, over: null, pre: null };
   tab = 'play'; document.querySelectorAll('#tabs button').forEach(b => b.classList.remove('on'));
   showBoard(true); scrollTo(0, 0); renderPlay();
 }
 function plFen() { let f = PL.start; for (const u of PL.moves) f = after(f, u) || f; return f; }
 function clocksHtml(turn) {
   const mine = turn === PL.side && !PL.over;
-  return '<div class="clocks"><div class="clock' + (!mine && !PL.over ? ' run' : '') + '"><span>Opponent</span><b id="ck-o">' + fmtClock(PL.opp) + '</b></div><div class="clock' + (mine ? ' run' : '') + (PL.me < 20 ? ' low' : '') + '"><span>You</span><b id="ck-m">' + fmtClock(PL.me) + '</b></div></div>';
+  return '<div class="clocks"><div class="clock' + (!mine && !PL.over ? ' run' : '') + '"><span>' + (PL.persona ? esc(PL.persona.name) + ' (' + PL.persona.elo + ')' : 'Opponent') + '</span><b id="ck-o">' + fmtClock(PL.opp) + '</b></div><div class="clock' + (mine ? ' run' : '') + (PL.me < 20 ? ' low' : '') + '"><span>You</span><b id="ck-m">' + fmtClock(PL.me) + '</b></div></div>';
 }
 function renderPlay(animate) {
   view = 'play'; const my = ++token; stopClock();
@@ -2018,20 +2041,20 @@ function renderPlay(animate) {
   const fromDrill = PL.origin === 'drill' && session;
   if (PL.over && !PL.rated && PL.start === STARTFEN && PL.moves.length >= 10) { PL.rated = true;
     const w = /You won/.test(PL.over), l = /checkmated|You ran out/.test(PL.over);
-    skillAdd(w ? 1 : l ? 0 : .5, coach ? botElo : botLevel, 32, 'Game · ' + (w ? 'won' : l ? 'lost' : 'drew') + ' vs ' + (coach ? 'coach' : 'bot') + ' ' + (coach ? botElo : botLevel)); }
+    skillAdd(w ? 1 : l ? 0 : .5, coach ? botElo : botLevel, 32, 'Game · ' + (w ? 'won' : l ? 'lost' : 'drew') + ' vs ' + (coach ? 'coach' : 'bot') + ' ' + (PL.persona ? PL.persona.elo : coach ? botElo : botLevel)); }
   panel.innerHTML = '<div class="row"><button class="btn" id="pback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>' + (coach ? 'Play coach' : PL.mode === 'bot' ? 'Play bot' : 'Play on') + '</b>' + (PL.mode === 'coach' ? '<span class="mut">level ' + botElo + '</span>' : '') + '<span class="grow"></span>' +
     (coach && !PL.busy && n >= (PL.start.split(' ')[1] === PL.side ? 1 : 2) ? '<button class="btn" id="pundo">↶ Undo</button>' : '') +
     (fromDrill ? '<button class="btn go" id="pnext">Next position</button>' : PL.origin === 'home' && !n ? '<button class="btn" id="pside">Play as ' + (PL.side === 'w' ? 'Black' : 'White') + '</button>' : '') + '</div>' +
     clocksHtml(turn) +
-    (PL.mode === 'bot' ? '<div class="card"><div class="row"><span>Opponent level</span><span class="grow"></span><b id="blv" style="font-size:18px">' + botLevel + '</b></div><input type="range" id="bslider" min="600" max="2600" step="100" value="' + botLevel + '" style="width:100%;accent-color:#81b64c;height:32px"></div>' : '') +
+    (PL.persona ? '<div class="card"><div class="row">' + botAv(PL.persona) + '<span class="grow" style="line-height:1.3"><b>' + esc(PL.persona.name) + '</b><br><span class="mut">Rated ' + PL.persona.elo + (PL.persona.kind === 'player' ? ' · plays ' + esc(PL.persona.user) + '’s openings, at their pace' : '') + '</span></span></div></div>' : PL.mode === 'bot' ? '<div class="card"><div class="row"><span>Opponent level</span><span class="grow"></span><b id="blv" style="font-size:18px">' + botLevel + '</b></div><input type="range" id="bslider" min="600" max="2600" step="100" value="' + botLevel + '" style="width:100%;accent-color:#81b64c;height:32px"></div>' : '') +
     (PL.over ? '<div class="verdict info"><span class="ic">★</span><span>' + esc(PL.over) + '</span></div>' : '') +
-    (PL.origin === 'home' && n >= 2 && (PL.over || !PL.busy) ? '<button class="btn ' + (PL.over ? 'go big' : '') + '" id="previewg">' + (PL.over ? 'Review game' : 'End game & review') + '</button>' : '') +
+    ((PL.origin === 'home' || PL.origin === 'bots') && n >= 2 && (PL.over || !PL.busy) ? '<button class="btn ' + (PL.over ? 'go big' : '') + '" id="previewg">' + (PL.over ? 'Review game' : 'End game & review') + '</button>' : '') +
     (coach && (PL.note || PL.onote) ? '<div class="card" id="pnote">' + (PL.note || '') + (PL.onote && PL.obadge && PL.obadge.n === n ? '<div id="onote" style="margin-top:6px">' + PL.onote + '</div>' : '<div id="onote" style="margin-top:6px"></div>') + '</div>' : coach ? '<div class="card" id="pnote" style="display:none"><div id="onote"></div></div>' : '');
   const toDrill = () => { stopClock(); Engine.cancelAll(); $('evalbar').style.display = ''; tab = 'drill'; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === 'drill')); };
   $('pback').onclick = () => {
     if (fromDrill) { toDrill(); nextCard(true); }
     else if (PL.origin === 'games' && RV) { stopClock(); $('evalbar').style.display = ''; tab = 'games'; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === 'games')); token++; Engine.cancelAll(); openReview(RV.g); }
-    else go(PL.origin === 'analyze' ? 'analyze' : 'drill');
+    else go(PL.origin === 'analyze' ? 'analyze' : PL.origin === 'bots' ? 'bots' : 'drill');
   };
   if ($('pnext')) $('pnext').onclick = () => { toDrill(); session.i++; C = null; nextCard(); };
   if ($('pundo')) $('pundo').onclick = () => { Engine.cancelAll(); stopClock(); PL.moves.splice(turn === PL.side ? -2 : -1); PL.bestArrow = PL.badge = PL.obadge = PL.note = PL.onote = PL.over = PL.bar = PL.oppPend = null; PL.busy = false; renderPlay(); };
@@ -2042,7 +2065,7 @@ function renderPlay(animate) {
     const res = won ? (PL.side === 'w' ? '1-0' : '0-1') : lost ? (PL.side === 'w' ? '0-1' : '1-0') : draw ? '1/2-1/2' : '*';
     const id = 100 + MYGAMES.reduce((a, g) => Math.max(a, g.id - 99), 0), who = coach ? 'coach' : 'bot';
     const pre = (PL.evs || []).slice(0, PL.moves.length + 1);
-    const g = { pre, id, title: 'vs ' + who + ' (level ' + (coach ? botElo : botLevel) + ')', opp: who + '-' + id, date: new Date().toISOString().slice(0, 10), result: res, tc: 180, me: PL.side, san: sans.join(' '), times: null };
+    const g = { pre, id, title: 'vs ' + who + ' (level ' + (PL.persona ? PL.persona.elo : coach ? botElo : botLevel) + ')', opp: who + '-' + id, date: new Date().toISOString().slice(0, 10), result: res, tc: 180, me: PL.side, san: sans.join(' '), times: null };
     MYGAMES.push(g); GAMES.push(g); try { localStorage.setItem('mistakeDrills.games', JSON.stringify(MYGAMES.map(({ pre, ...x }) => x))); } catch (x) {}
     $('evalbar').style.display = ''; tab = 'games'; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === 'games')); PL.origin = 'reviewed'; openReview(g);
   };
@@ -2088,11 +2111,11 @@ async function playerMove(uci, f, my) {
 }
 async function oppMove(f, my) {
   PL.busy = true; const t0 = performance.now();
-  const elo = PL.mode === 'bot' ? botLevel : botElo;
-  let u = await botPick(f, elo); if (my !== token) { PL.busy = false; return; }
+  const elo = PL.mode === 'bot' ? botLevel : botElo, P = PL.persona; let think = null;
+  let u; if (P) { const r = await personaPick(f, P, PL.moves.length, PL.moves[PL.moves.length - 1], PL.opp); u = r && r.uci; think = r ? r.think : 1; } else u = await botPick(f, elo); if (my !== token) { PL.busy = false; return; }
   if (!u || !G.legal[u]) u = Object.keys(G.legal)[0];
-  const wait = (PL.mode === 'coach' ? 1400 : 350) - (performance.now() - t0); if (wait > 0) await sleep(wait); if (my !== token) { PL.busy = false; return; }
-  PL.opp -= Math.max(.4, PL.oppAvg * (.4 + Math.random() * 1.2));
+  const wait = (think != null ? think * 1000 : PL.mode === 'coach' ? 1400 : 350) - (performance.now() - t0); if (wait > 0) await sleep(wait); if (my !== token) { PL.busy = false; return; }
+  PL.opp -= think != null ? think : Math.max(.4, PL.oppAvg * (.4 + Math.random() * 1.2));
   if (PL.mode === 'coach') PL.oppPend = { n: PL.moves.length + 1, u, fen: f, san: sanAt(f, u), pre: PL.bar && PL.bar.turn === f.split(' ')[1] ? PL.bar.r : null, prevTo: PL.moves.length ? PL.moves[PL.moves.length - 1].slice(2, 4) : null };
   PL.moves.push(u); PL.busy = false;
   if (PL.opp <= 0) { PL.opp = 0; PL.over = 'Your opponent ran out of time. You won!'; }
@@ -2170,13 +2193,14 @@ function pzPickRated() {
   // 2. most of the time: aim at what you find hardest (weaker themes come up more often, a bit below your rating)
   if (Math.random() < .65) {
     const ts = PTHEMES.filter(t => t !== 'All' && PUZ.some((p, i) => !PS.done[i] && pzTh(i).includes(t)));
-    const ws = ts.map(t => Math.pow(1 - thRate(t), 2) + .02), sum = ws.reduce((a, b) => a + b, 0); let r = Math.random() * sum, t = ts[0];
+    const cw = typeof ccWeakThemes === 'function' ? ccWeakThemes() : [];           // where your own chess.com games go wrong counts too
+    const ws = ts.map(t => Math.pow(1 - thRate(t), 2) + .02 + (cw.includes(t) ? .7 : 0)), sum = ws.reduce((a, b) => a + b, 0); let r = Math.random() * sum, t = ts[0];
     for (let q = 0; q < ts.length; q++) { r -= ws[q]; if (r <= 0) { t = ts[q]; break; } }
     const x = PS.th[t]; if (t && x && x[0] >= 3 && thRate(t) < .6) {
       const i = pzNear(PUZ.map((p, i) => i).filter(i => pzTh(i).includes(t)), PS.r - 60);
       if (i != null) return { i, why: 'Picked for you: ' + t + ' is a weak spot (' + Math.round(100 * x[1] / x[0]) + '% solved)' };
     }
-    if (t) { const i = pzNear(PUZ.map((p, i) => i).filter(i => pzTh(i).includes(t)), PS.r); if (i != null) return { i, why: x && x[0] >= 3 ? 'Mixing in: ' + t : 'Testing you on: ' + t }; }
+    if (t) { const i = pzNear(PUZ.map((p, i) => i).filter(i => pzTh(i).includes(t)), PS.r); if (i != null) return { i, why: cw.includes(t) ? 'From your chess.com games: ' + t + ' is where you slip most' : x && x[0] >= 3 ? 'Mixing in: ' + t : 'Testing you on: ' + t }; }
   }
   return { i: pzNear(PUZ.map((p, i) => i), PS.r + 30), why: 'Matched to your rating' };
 }
@@ -3202,6 +3226,173 @@ function tbPaint() {
   setPos = function (fen, o) { sp0(fen, o); TBFEN = fen; tbPaint(); if (pieceCount(fen) <= 7 && !TB.has(fen)) tbCheck(fen).then(() => { if (TBFEN === fen) tbPaint(); }); };
   setBar = function (r, turn) { sb0(r, turn); tbPaint(); }; }
 
+/* ================= chess.com data shared by Stats and Make a Bot ================= */
+async function ccGames(u, months, max) {               // newest standard games of a player, from the last few monthly archives
+  const A = (await ccGet('player/' + u + '/games/archives')).archives || [], out = [];
+  for (let i = A.length - 1; i >= 0 && i >= A.length - months && out.length < max; i--) { let m; try { m = await ccGet(A[i]); } catch (e) { break; }
+    for (const g of (m.games || []).filter(g => g.rules === 'chess' && g.pgn && g.white && g.black).sort((a, b) => b.end_time - a.end_time)) { if (out.length >= max) break; out.push(g); } }
+  return out;
+}
+const ccOutcome = (g, u) => { const me = (g.white.username || '').toLowerCase() === u ? g.white : g.black, r = me.result; return r === 'win' ? 'w' : ['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient'].includes(r) ? 'd' : 'l'; };
+const ccOpenName = g => { const m = /openings\/([^"\]\s]+)/.exec(g.eco || g.pgn || ''); if (!m) return ''; const w = m[1].split('-'), out = []; for (const x of w) { if (/^\d/.test(x) || out.length >= 3) break; out.push(x); if (/^(Game|Defense|Opening|Gambit|Attack|System)$/i.test(x)) break; } return out.join(' '); };
+function ccSummarise(u, games, st) {
+  const S = { n: games.length, w: 0, d: 0, l: 0, col: { w: [0, 0, 0], b: [0, 0, 0] }, end: { w: {}, l: {} }, opens: {}, best: null, plies: 0, rec: {}, at: Date.now() };
+  for (const k of ['rapid', 'blitz', 'bullet', 'daily']) { const x = st && st['chess_' + k]; if (x && x.last) S.rec[k] = { r: x.last.rating, best: x.best && x.best.rating || null, w: x.record && x.record.win || 0, l: x.record && x.record.loss || 0, d: x.record && x.record.draw || 0 }; }
+  for (const g of games) { const white = (g.white.username || '').toLowerCase() === u, me = white ? g.white : g.black, op = white ? g.black : g.white, o = ccOutcome(g, u);
+    S[o]++; S.col[white ? 'w' : 'b'][o === 'w' ? 0 : o === 'd' ? 1 : 2]++;
+    if (o === 'w') { const why = op.result === 'checkmated' ? 'checkmate' : op.result === 'timeout' ? 'on time' : op.result === 'resigned' ? 'resignation' : 'other'; S.end.w[why] = (S.end.w[why] || 0) + 1; if (!S.best || op.rating > S.best.r) S.best = { n: op.username, r: op.rating }; }
+    if (o === 'l') { const why = me.result === 'checkmated' ? 'checkmate' : me.result === 'timeout' ? 'on time' : me.result === 'resigned' ? 'resignation' : 'other'; S.end.l[why] = (S.end.l[why] || 0) + 1; }
+    const nm = ccOpenName(g); if (nm) { const e = S.opens[nm] || (S.opens[nm] = [0, 0]); e[0]++; e[1] += o === 'w' ? 1 : o === 'd' ? .5 : 0; }
+    S.plies += ((g.pgn.match(/\d+\.\s/g) || []).length); }
+  S.opens = Object.entries(S.opens).sort((a, b) => b[1][0] - a[1][0]).slice(0, 5).map(x => [x[0], x[1][0], Math.round(100 * x[1][1] / x[1][0])]);
+  return S;
+}
+async function ccStatsLoad() { if (!CC) return 'none'; const u = CC.user.toLowerCase(); let st = {}, games; try { st = await ccGet('player/' + u + '/stats'); games = await ccGames(u, 3, 200); } catch (e) { return 'I couldn’t reach chess.com. Showing what was saved last time.'; }
+  CC.sum = ccSummarise(u, games, st); ccSave(); return null; }
+function ccStatsHtml() {
+  if (!CC) return '<button class="acct" id="stcc"><span class="av">' + AVSVG + '</span><span class="grow"><b>See your chess.com stats here</b><small>Connect your account: ratings, records, openings and how your games end</small></span><span class="chev">›</span></button>';
+  const S = CC.sum, pct = (a, n) => n ? Math.round(100 * a / n) + '%' : '–'; let h = '<div class="acct" style="cursor:default">' + ccAv() + '<span class="grow"><b>' + esc(CC.user) + '</b><small>chess.com account' + (S ? ', last ' + S.n + ' games' : '') + '</small></span><button class="btn" id="strf" style="min-height:34px;padding:0 12px;font-size:13px">Refresh</button></div>';
+  if (!S) return h + '<div class="mut" id="stmsg">Loading your chess.com stats…</div>';
+  const recs = Object.entries(S.rec); if (recs.length) h += '<div class="strec">' + recs.map(([k, v]) => '<div><span>' + k[0].toUpperCase() + k.slice(1) + '</span><b>' + v.r + '</b><small>' + (v.best ? 'best ' + v.best + ' · ' : '') + v.w + ' won, ' + v.l + ' lost, ' + v.d + ' drawn</small></div>').join('') + '</div>';
+  const bar = (w, d, l) => { const n = w + d + l || 1; return '<div class="wdl2"><i class="w" style="width:' + 100 * w / n + '%"></i><i class="d" style="width:' + 100 * d / n + '%"></i><i class="l" style="width:' + 100 * l / n + '%"></i></div>'; };
+  h += '<div class="card" style="display:grid;gap:8px"><div class="row"><b>Last ' + S.n + ' games</b><span class="grow"></span><span class="mut">' + S.w + ' won · ' + S.d + ' drawn · ' + S.l + ' lost</span></div>' + bar(S.w, S.d, S.l) +
+    '<div class="strow"><span>As White</span>' + bar(...S.col.w) + '<b>' + pct(S.col.w[0] + S.col.w[1] / 2, S.col.w[0] + S.col.w[1] + S.col.w[2]) + '</b></div><div class="strow"><span>As Black</span>' + bar(...S.col.b) + '<b>' + pct(S.col.b[0] + S.col.b[1] / 2, S.col.b[0] + S.col.b[1] + S.col.b[2]) + '</b></div>' +
+    '<div class="mut">Average game: ' + (S.n ? Math.round(S.plies / S.n) : 0) + ' moves' + (S.best ? ' · Best win: ' + esc(S.best.n) + ' (' + S.best.r + ')' : '') + '</div></div>';
+  const ends = (o, lab) => { const e = Object.entries(o).sort((a, b) => b[1] - a[1]), n = e.reduce((a, x) => a + x[1], 0); return n ? '<div class="strow"><span>' + lab + '</span><span class="grow" style="text-align:left">' + e.map(x => pct(x[1], n) + ' ' + x[0]).join(', ') + '</span></div>' : ''; };
+  h += '<div class="card" style="display:grid;gap:6px"><b>How your games end</b>' + ends(S.end.w, 'You win by') + ends(S.end.l, 'You lose by') + '</div>';
+  if (S.opens.length) h += '<div class="card" style="display:grid;gap:6px"><b>Openings you play most</b>' + S.opens.map(o => '<div class="strow"><span class="grow" style="text-align:left">' + esc(o[0]) + '</span><span class="mut">' + o[1] + ' games</span><b>' + o[2] + '%</b></div>').join('') + '</div>';
+  return h;
+}
+
+/* ================= Make a Bot ================= */
+let BOTS = []; try { BOTS = JSON.parse(localStorage.getItem('mistakeDrills.bots') || '[]'); } catch (e) {}
+const botsSave = () => { try { localStorage.setItem('mistakeDrills.bots', JSON.stringify(BOTS)); return true; } catch (e) { toast('Storage is full', 'Delete an old bot to make room.', false); return false; } };
+let PERSONA = null;
+const bkey = f => f.split(' ').slice(0, 2).join(' ');
+const phaseOf = (fen, ply) => fen.split(' ')[0].replace(/[^a-zA-Z]/g, '').length <= 14 ? 'e' : ply < 20 ? 'o' : 'm';
+function pgnRead(text) {                               // moves, positions and the seconds spent on each move (when the game carries clock times)
+  const H = {}; text.replace(/\[(\w+)\s+"([^"]*)"\]/g, (_, k, v) => { H[k] = v; return ''; });
+  const toks = text.replace(/\[[^\]]*"\]/g, ' ').match(/\{[^}]*\}|\([^)]*\)|\$\d+|\d+\.(\.\.)?|[^\s]+/g) || [], ucis = [], sans = [], fens = [STARTFEN], clk = []; let f = STARTFEN;
+  for (const t of toks) { if (t[0] === '{') { const m = /%clk\s+(\d+):(\d+):([\d.]+)/.exec(t); if (m && sans.length) clk[sans.length - 1] = +m[1] * 3600 + +m[2] * 60 + +m[3]; continue; }
+    if (t[0] === '(' || t[0] === '$' || /^\d+\.+$/.test(t) || /^(1-0|0-1|1\/2-1\/2|\*)$/.test(t)) continue;
+    const clean = t.replace(/^\d+\.+/, '').replace(/[!?]+$/, '').replace(/0-0-0/g, 'O-O-O').replace(/0-0/g, 'O-O'); if (!clean) continue;
+    RU.setFen(f); const m = RU.legalList().find(x => x.san.replace(/[+#]/g, '') === clean.replace(/[+#]/g, '')); if (!m) break;
+    sans.push(m.san); ucis.push(m.uci); f = after(f, m.uci); fens.push(f); }
+  const tc = parseInt(H.TimeControl) || 0, inc = +(String(H.TimeControl || '').split('+')[1] || 0); let secs = null;
+  if (tc && clk.filter(x => x != null).length >= sans.length - 1) { secs = []; const last = [tc, tc]; sans.forEach((_, i) => { const c = clk[i] ?? last[i % 2]; secs.push(Math.max(0, +(last[i % 2] - c + inc).toFixed(1))); last[i % 2] = c; }); }
+  return { H, ucis, sans, fens, secs, tc, inc };
+}
+const thin = (a, n) => { a = a.slice().sort((x, y) => x - y); if (a.length <= n) return a; const o = []; for (let i = 0; i < n; i++) o.push(a[Math.floor((i + .5) * a.length / n)]); return o; };
+/* Build a bot from a chess.com player's public games: their openings, how long they think, how often they capture and check, and (from an engine look at a few games) how good their moves are. */
+async function botFromPlayer(name, prog, alive) {
+  const u = name.trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?chess\.com\/member\//i, '').toLowerCase(); if (!/^[a-z0-9_-]{3,25}$/.test(u)) return 'That doesn’t look like a chess.com username.';
+  let p, st = {}, games; prog('Finding ' + u + ' on chess.com…', 0);
+  try { p = await ccGet('player/' + u); } catch (e) { return e.message === '404' ? 'chess.com has no player called “' + u + '”. Check the spelling.' : 'I couldn’t reach chess.com. Check your internet and try again.'; }
+  try { st = await ccGet('player/' + u + '/stats'); } catch (e) {}
+  prog('Reading their recent games…', .05); try { games = await ccGames(u, 4, 150); } catch (e) { return 'I couldn’t read their games from chess.com. Try again in a minute.'; }
+  if (games.length < 5) return 'They need at least 5 recent standard games on chess.com for a bot. I found ' + games.length + '.';
+  const cnt = {}; for (const g of games) cnt[g.time_class] = (cnt[g.time_class] || 0) + 1; const cls = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0];
+  const lastOf = games.find(g => g.time_class === cls), rating = (st['chess_' + cls] && st['chess_' + cls].last && st['chess_' + cls].last.rating) || ((lastOf.white.username || '').toLowerCase() === u ? lastOf.white.rating : lastOf.black.rating) || 1000;
+  const proper = (p.url || '').split('/').pop() || u;
+  const P = { id: Date.now(), kind: 'player', user: proper, name: proper + ' Bot', av: p.avatar || '', elo: rating, cls, tc: 600, inc: 0, book: {}, loss: { o: [], m: [], e: [] }, times: { o: [], m: [], e: [] }, style: { capt: 0, check: 0 }, report: [], n: games.length, made: new Date().toISOString().slice(0, 10) };
+  let capt = 0, chk = 0, mv = 0, cK = 0, cQ = 0, cAt = 0, firstW = {}, vsE4 = {}, vsD4 = {}, nW = 0, nE4 = 0, nD4 = 0; const parsed = [], tcs = {}, res = { w: 0, d: 0, l: 0 }, opens = {}; let onTime = 0;
+  for (let gi = 0; gi < games.length; gi++) { const g = games[gi], side = (g.white.username || '').toLowerCase() === u ? 0 : 1, R = pgnRead(g.pgn); if (R.ucis.length < 8) continue; parsed.push({ R, side, g });
+    if (gi % 12 === 0) { prog('Studying their openings and habits… game ' + (gi + 1) + ' of ' + games.length, .08 + .22 * gi / games.length); await sleep(0); if (!alive()) return null; }
+    const o = ccOutcome(g, u); res[o]++; if (o === 'l' && (side ? g.black : g.white).result === 'timeout') onTime++; const nm = ccOpenName(g); if (nm) opens[nm] = (opens[nm] || 0) + 1;
+    if (g.time_class === cls && R.tc) tcs[R.tc + '+' + R.inc] = (tcs[R.tc + '+' + R.inc] || 0) + 1;
+    let castled = false;
+    for (let i = side; i < R.ucis.length; i += 2) { const san = R.sans[i]; mv++; if (san.includes('x')) capt++; if (/[+#]/.test(san)) chk++;
+      if (!castled && san.startsWith('O-O')) { castled = true; if (san.startsWith('O-O-O')) cQ++; else cK++; cAt += i / 2 + 1; }
+      if (i < 24) { const k = bkey(R.fens[i]), e = P.book[k] || (P.book[k] = {}); e[R.ucis[i]] = (e[R.ucis[i]] || 0) + 1; }
+      if (R.secs && g.time_class === cls && R.secs[i] != null) P.times[phaseOf(R.fens[i], i)].push(R.secs[i]); }
+    if (side === 0) { nW++; firstW[R.sans[0]] = (firstW[R.sans[0]] || 0) + 1; } else if (R.sans[0] === 'e4') { nE4++; vsE4[R.sans[1]] = (vsE4[R.sans[1]] || 0) + 1; } else if (R.sans[0] === 'd4') { nD4++; vsD4[R.sans[1]] = (vsD4[R.sans[1]] || 0) + 1; } }
+  if (parsed.length < 5) return 'I couldn’t read enough of their games to build a bot.';
+  { const t = Object.entries(tcs).sort((a, b) => b[1] - a[1])[0]; if (t) { P.tc = +t[0].split('+')[0] || 600; P.inc = +t[0].split('+')[1] || 0; } }
+  { const keys = Object.keys(P.book).map(k => [k, Object.values(P.book[k]).reduce((a, b) => a + b, 0)]).sort((a, b) => b[1] - a[1]).slice(0, 700), nb = {}; for (const [k] of keys) nb[k] = P.book[k]; P.book = nb; }
+  for (const k of ['o', 'm', 'e']) P.times[k] = thin(P.times[k], 60);
+  P.style.capt = Math.max(-1, Math.min(1, (capt / mv - .22) / .07)); P.style.check = Math.max(-1, Math.min(1, (chk / mv - .07) / .035));
+  // move quality: an engine look at their six most recent longer games in their main time control
+  const sample = parsed.filter(x => x.g.time_class === cls && x.R.ucis.length >= 30).slice(0, 6), total = sample.reduce((a, x) => a + Math.min(x.R.fens.length, 90), 0); let done = 0, bad = 0, moves = 0;
+  for (const { R, side } of sample) { const n = Math.min(R.fens.length, 90), ev = [];
+    for (let i = 0; i < n; i++) { const r = await Engine.analyse(R.fens[i], ECO ? 110 : 170, null, { tag: 'mkbot' }); if (!alive()) return null; ev[i] = r; done++; if (done % 4 === 0) prog('Measuring how good their moves are… ' + Math.round(100 * done / total) + '%', .3 + .68 * done / total); }
+    for (let i = side; i + 1 < n; i += 2) { if (i < 8 || !ev[i] || !ev[i + 1]) continue; const loss = Math.max(0, winp(ev[i].score) - (100 - winp(ev[i + 1].score))); P.loss[phaseOf(R.fens[i], i)].push(+loss.toFixed(1)); moves++; if (loss >= 12) bad++; } }
+  for (const k of ['o', 'm', 'e']) P.loss[k] = thin(P.loss[k], 70);
+  if (P.loss.m.length < 12) { const all = thin(P.loss.o.concat(P.loss.m, P.loss.e), 70); if (all.length >= 20) P.loss = { o: all, m: all, e: all }; else P.loss = null; }
+  // the scouting report
+  const top = (o, n) => { const e = Object.entries(o).sort((a, b) => b[1] - a[1])[0]; return e ? [e[0], Math.round(100 * e[1] / (n || 1))] : null; }, T = P.report, fw = top(firstW, nW), e4 = top(vsE4, nE4), d4 = top(vsD4, nD4), med = a => a.length ? a[a.length >> 1] : null;
+  T.push('Rated ' + rating + ' at ' + cls + ' (' + parsed.length + ' recent games studied): won ' + res.w + ', drew ' + res.d + ', lost ' + res.l + '.');
+  if (fw) T.push('As White opens 1.' + fw[0] + ' in ' + fw[1] + '% of games.' + (e4 ? ' Against 1.e4 usually answers ' + e4[0] + ' (' + e4[1] + '%).' : '') + (d4 ? ' Against 1.d4 usually answers ' + d4[0] + ' (' + d4[1] + '%).' : ''));
+  { const o = Object.entries(opens).sort((a, b) => b[1] - a[1]).slice(0, 3); if (o.length) T.push('Favourite openings: ' + o.map(x => x[0] + ' (' + x[1] + ')').join(', ') + '.'); }
+  T.push('Captures on ' + Math.round(100 * capt / mv) + '% of moves and gives check on ' + Math.round(100 * chk / mv) + '%' + (P.style.capt > .35 ? ': likes to trade and grab material.' : P.style.capt < -.35 ? ': keeps the tension and avoids trades.' : '.') + (cK + cQ ? ' Castles in ' + Math.round(100 * (cK + cQ) / parsed.length) + '% of games, ' + (cQ > cK ? 'often queenside' : 'mostly kingside') + ', around move ' + Math.round(cAt / (cK + cQ)) + '.' : ''));
+  if (med(P.times.m) != null) T.push('Thinks about ' + med(P.times.o) + ' s a move in the opening, ' + med(P.times.m) + ' s in the middlegame and ' + (med(P.times.e) ?? med(P.times.m)) + ' s in the endgame (' + Math.round(P.tc / 60) + '-minute games).' + (res.l && onTime / res.l >= .2 ? ' Loses on time in ' + Math.round(100 * onTime / res.l) + '% of losses.' : ''));
+  if (P.loss && moves) T.push('Move quality from ' + sample.length + ' games: a serious mistake about once every ' + Math.max(1, Math.round(moves / Math.max(1, bad))) + ' moves. The bot makes mistakes at the same rate.');
+  else T.push('Not enough long games to measure move quality, so the bot plays at a ' + rating + ' level instead.');
+  return P;
+}
+function botCustom(o) {                                // a bot from chosen settings
+  const P = { id: Date.now(), kind: 'custom', name: (o.name || 'My bot').slice(0, 24), av: '', elo: o.elo, tc: 600, inc: 0, book: {}, loss: null, tm: o.mist === 'rare' ? .6 : o.mist === 'often' ? 1.7 : 1,
+    style: o.style === 'attack' ? { capt: 1, check: 1 } : o.style === 'solid' ? { capt: -.7, check: -.3 } : { capt: 0, check: 0 }, wild: o.style === 'trick', times: null, speed: o.speed === 'fast' ? .35 : o.speed === 'slow' ? 2.2 : 1, report: [], made: new Date().toISOString().slice(0, 10) };
+  const put = (f, u) => { P.book[bkey(f)] = { [u]: 1 }; };
+  if (o.w && o.w !== 'any') put(STARTFEN, o.w);
+  if (o.e4 && o.e4 !== 'any') put(after(STARTFEN, 'e2e4'), o.e4); if (o.d4 && o.d4 !== 'any') put(after(STARTFEN, 'd2d4'), o.d4);
+  const SN = { attack: 'an attacker that likes captures and checks', solid: 'a solid player that avoids risk', trick: 'a trickster that often picks a surprising second-best move', bal: 'a balanced player' };
+  P.report.push('Level ' + o.elo + ', ' + SN[o.style || 'bal'] + '. Makes mistakes ' + (o.mist === 'rare' ? 'rarely' : o.mist === 'often' ? 'often' : 'now and then') + ' and moves ' + (o.speed === 'fast' ? 'fast' : o.speed === 'slow' ? 'slowly' : 'at a normal pace') + '.');
+  return P;
+}
+/* the bot's move and how long it "thinks" about it */
+async function personaPick(fen, P, ply, prevU, clockLeft) {
+  const pick = a => a[Math.floor(Math.random() * a.length)], ph = phaseOf(fen, ply);
+  RU.setFen(fen); const legal = RU.legalList(), sanOf = {}; for (const m of legal) sanOf[m.uci] = m.san; if (!legal.length) return null;
+  const tBase = () => { if (P.times && P.times[ph] && P.times[ph].length) return pick(P.times[ph]); if (P.times && P.times.m && P.times.m.length) return pick(P.times.m); const s = P.speed || 1; return (ph === 'o' ? 1 + Math.random() * 2.5 : ph === 'm' ? 2.5 + Math.random() * 9 : 2 + Math.random() * 6) * s; };
+  const cap = t => Math.max(.4, Math.min(t, 60, Math.max(1, (clockLeft || 600) * .22)));
+  // 1) their own opening moves, as often as they play them
+  const bk = ply < 24 && P.book[bkey(fen)]; if (bk) { const e = Object.entries(bk).filter(x => sanOf[x[0]]); if (e.length) { let t = Math.random() * e.reduce((a, x) => a + x[1], 0); for (const x of e) { t -= x[1]; if (t <= 0) return { uci: x[0], think: cap(tBase()), why: 'book' }; } } }
+  const bias = u => { const s = sanOf[u] || ''; return Math.exp(.4 * ((s.includes('x') ? P.style.capt : 0) + (/[+#]/.test(s) ? P.style.check : 0))); };
+  // 2) no measured move quality (a designed bot): the level-based picker, nudged by style
+  if (!P.loss) { const uci = await botPick(fen, P.elo, { bias, tm: (P.tm || 1) * (P.wild ? 1.5 : 1) }); return uci ? { uci, think: cap(tBase() * (sanOf[uci] && prevU && sanOf[uci].includes('x') && uci.slice(2, 4) === prevU.slice(2, 4) ? .45 : 1)), why: 'level' } : null; }
+  // 3) measured move quality: draw how much this move should "cost" from the player's own record, then play the candidate closest to that
+  const r = await Engine.analyse(fen, 450, null, { multipv: 8, tag: 'bot' }); if (!r) return null; const lines = r.multi ? Object.values(r.multi).filter(x => x.pv && x.pv[0] && sanOf[x.pv[0]]) : [];
+  if (lines.length < 2) return { uci: (r.best && sanOf[r.best] ? r.best : r.pv[0]) || legal[0].uci, think: cap(tBase() * .5), why: 'forced' };
+  const bw = Math.max(...lines.map(x => winp(x.score))), L = lines.map(x => ({ u: x.pv[0], loss: bw - winp(x.score), mate: x.mate })).sort((a, b) => a.loss - b.loss);
+  if (L[0].mate != null && L[0].mate > 0 && L[0].mate <= 2) return { uci: L[0].u, think: cap(tBase() * .6), why: 'mate' };
+  const pool = P.loss[ph] && P.loss[ph].length ? P.loss[ph] : P.loss.m, target = pick(pool); let best = null;
+  for (const c of L) { const d = Math.abs(c.loss - target) - 1.2 * Math.log(bias(c.u)); if (!best || d < best.d) best = { d, c }; }
+  const gap = L[1].loss - L[0].loss, recapture = prevU && (sanOf[best.c.u] || '').includes('x') && best.c.u.slice(2, 4) === prevU.slice(2, 4);
+  const hard = gap > 15 ? .55 : gap < 2 && L.filter(x => x.loss < 4).length >= 3 ? 1.35 : 1;                      // one obvious move = quick; several close choices = a real think
+  return { uci: best.c.u, think: cap(tBase() * hard * (recapture ? .5 : 1)), why: 'quality ' + target };
+}
+function botAv(P, cls) { return '<span class="av inv' + (cls ? ' ' + cls : '') + '">' + AVSVG + (P.av ? '<img src="' + esc(P.av) + '" alt="" onerror="this.remove()">' : '') + '</span>'; }
+function botPlay(P, side) { PERSONA = P; if (side === 'r') side = Math.random() < .5 ? 'w' : 'b'; startPlay(STARTFEN, side, 'bots', null, 'bot', { me: P.tc || 600, opp: P.tc || 600, avg: 4 }); }
+let BOTF = { elo: 1200, style: 'bal', w: 'any', e4: 'any', d4: 'any', mist: 'some', speed: 'normal', name: '' };
+function renderBots(msg) {
+  view = 'bots'; const my = ++token; Engine.cancelAll(); G.interactive = false; showBoard(false); scrollTo(0, 0);
+  const chips = (key, opts) => '<div class="chips" data-f="' + key + '">' + opts.map(o => '<button data-v="' + o[0] + '" class="' + (BOTF[key] === o[0] ? 'on' : '') + '">' + o[1] + '</button>').join('') + '</div>';
+  panel.innerHTML = '<div><h2>Make a Bot</h2><div class="mut">Build an opponent that plays like a real person, or design one yourself.</div></div>' +
+    '<div class="card" style="display:grid;gap:10px"><b>Copy a player</b><div class="mut">Type a chess.com username. chess.fun studies their public games and builds a bot with their openings, their thinking time, their move quality and their rating. It takes a minute or two.</div>' +
+      '<div class="row"><input class="fen grow" id="bpuser" placeholder="chess.com username" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="btn go" id="bpgo">Build bot</button></div><div class="mut" id="bpmsg"' + (msg ? '' : ' hidden') + '>' + (msg || '') + '</div><div class="pmeter" id="bpbarw" hidden><i id="bpbar" style="width:0"></i></div></div>' +
+    (BOTS.length ? '<h3>Your bots</h3>' + BOTS.map(P => '<div class="card botc" data-b="' + P.id + '"><div class="row">' + botAv(P) + '<span class="grow" style="line-height:1.3"><b>' + esc(P.name) + '</b><br><span class="mut">Rated ' + P.elo + (P.kind === 'player' ? ' · copied from ' + esc(P.user) + ' on ' + P.made : ' · designed by you') + '</span></span></div>' +
+      '<div class="mut botrep" hidden>' + P.report.map(esc).join('<br>') + '</div><div class="row"><button class="btn go grow" data-a="w">Play as White</button><button class="btn grow" data-a="b">Play as Black</button><button class="btn" data-a="info">About</button><button class="btn" data-a="del" aria-label="Delete this bot">✕</button></div></div>').join('') : '') +
+    '<div class="card" style="display:grid;gap:10px"><b>Design your own</b><input class="fen" id="bfname" placeholder="Bot name" maxlength="24" value="' + esc(BOTF.name) + '">' +
+      '<div class="row"><span>Strength</span><span class="grow"></span><b id="bfelov" style="font-size:18px">' + BOTF.elo + '</b></div><input type="range" id="bfelo" min="400" max="2600" step="50" value="' + BOTF.elo + '" style="width:100%;height:30px">' +
+      '<div class="mut">Style</div>' + chips('style', [['bal', 'Balanced'], ['attack', 'Attacker'], ['solid', 'Solid'], ['trick', 'Trickster']]) +
+      '<div class="mut">Mistakes</div>' + chips('mist', [['rare', 'Rarely'], ['some', 'Now and then'], ['often', 'Often']]) +
+      '<div class="mut">Speed</div>' + chips('speed', [['fast', 'Fast'], ['normal', 'Normal'], ['slow', 'Thinker']]) +
+      '<div class="mut">First move as White</div>' + chips('w', [['any', 'Any'], ['e2e4', 'e4'], ['d2d4', 'd4'], ['c2c4', 'c4'], ['g1f3', 'Nf3']]) +
+      '<div class="mut">As Black against e4</div>' + chips('e4', [['any', 'Any'], ['e7e5', 'e5'], ['c7c5', 'Sicilian'], ['e7e6', 'French'], ['c7c6', 'Caro-Kann']]) +
+      '<div class="mut">As Black against d4</div>' + chips('d4', [['any', 'Any'], ['d7d5', 'd5'], ['g8f6', 'Nf6']]) +
+      '<button class="btn go" id="bfgo">Create bot</button></div>';
+  const say = (t, f) => { const m = $('bpmsg'); if (m) { m.hidden = !t; m.textContent = t || ''; } const w = $('bpbarw'); if (w && f != null) { w.hidden = false; $('bpbar').style.width = (100 * f).toFixed(1) + '%'; } };
+  const build = async () => { const name = $('bpuser').value; if (!name.trim()) return; $('bpgo').disabled = true; const P = await botFromPlayer(name, say, () => my === token && view === 'bots'); if (my !== token || view !== 'bots') return;
+    if (typeof P === 'string' || !P) { $('bpgo').disabled = false; $('bpbarw').hidden = true; return say(P || 'Stopped.'); }
+    BOTS = BOTS.filter(b => !(b.kind === 'player' && b.user.toLowerCase() === P.user.toLowerCase())); BOTS.unshift(P); if (!botsSave()) BOTS.shift(); renderBots(); const c = panel.querySelector('.botrep'); if (c) c.hidden = false; toast(P.name + ' is ready', 'Read the scouting report, then play it.', true); };
+  $('bpgo').onclick = build; $('bpuser').onkeydown = e => { if (e.key === 'Enter') build(); };
+  panel.querySelectorAll('.chips[data-f] button').forEach(b => b.onclick = () => { BOTF[b.parentNode.dataset.f] = b.dataset.v; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
+  $('bfelo').oninput = e => { BOTF.elo = +e.target.value; $('bfelov').textContent = BOTF.elo; }; $('bfname').oninput = e => { BOTF.name = e.target.value; };
+  $('bfgo').onclick = () => { const P = botCustom(BOTF); BOTS.unshift(P); if (!botsSave()) BOTS.shift(); BOTF.name = ''; renderBots(); scrollTo(0, 0); };
+  panel.querySelectorAll('.botc').forEach(c => { const P = BOTS.find(b => b.id === +c.dataset.b); c.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { const a = b.dataset.a;
+    if (a === 'info') { const r = c.querySelector('.botrep'); r.hidden = !r.hidden; } else if (a === 'del') { if (b.dataset.sure) { BOTS = BOTS.filter(x => x !== P); botsSave(); renderBots(); } else { b.dataset.sure = 1; b.textContent = 'Delete?'; } } else botPlay(P, a); }); });
+}
+
 /* ---------- high-tech effects: background network, bursts, ripples, count-ups, haptics ---------- */
 const FXOK = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 function fxInit() {
@@ -3266,7 +3457,7 @@ function fx(k) {           // called for every sound cue, even when sound is off
 }
 
 fxInit();
-if (new URLSearchParams(location.search).get('t')) window.__bk = () => ({ BK, BDECK, PZ, G, PS }); window.__t = { view: () => view, ED: () => ED, AN: () => AN, editFen: () => editFen(), go, ANEV: () => ANEV, renderAnalyze: () => renderAnalyze(), ccHome, ccNotes, shareReview, importGame: (t, m) => importGame(t, m), RV: () => RV, GAMES: () => GAMES, openReview: g => openReview(g), CC: () => CC, MYGAMES: () => MYGAMES, REVIEWS: () => REVIEWS }; window.__wl = () => WL; window.__ocr = { ocrWorker, ocrName, wCrops, wCropV, wWhoParse, wClockSecs, ocrDigits, wLastMover, wSame, wPlausible, wOdd }; window.__sc = { scDetect, scRead, scLearn, scLoad, scVideo, scSquares, get T() { return SCT; } }; window.__an = f => { AN = { start: f, moves: [], flip: false }; go('analyze'); };
+if (new URLSearchParams(location.search).get('t')) window.__bk = () => ({ BK, BDECK, PZ, G, PS }); window.__t = { view: () => view, ED: () => ED, AN: () => AN, editFen: () => editFen(), go, ANEV: () => ANEV, renderAnalyze: () => renderAnalyze(), ccHome, ccNotes, renderBots, botFromPlayer, botCustom, personaPick, BOTS: () => BOTS, PL: () => PL, shareReview, importGame: (t, m) => importGame(t, m), RV: () => RV, GAMES: () => GAMES, openReview: g => openReview(g), CC: () => CC, MYGAMES: () => MYGAMES, REVIEWS: () => REVIEWS }; window.__wl = () => WL; window.__ocr = { ocrWorker, ocrName, wCrops, wCropV, wWhoParse, wClockSecs, ocrDigits, wLastMover, wSame, wPlausible, wOdd }; window.__sc = { scDetect, scRead, scLearn, scLoad, scVideo, scSquares, get T() { return SCT; } }; window.__an = f => { AN = { start: f, moves: [], flip: false }; go('analyze'); };
 go('drill');
 }
 </script>
