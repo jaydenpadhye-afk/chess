@@ -485,6 +485,10 @@ html.light .idea{background:#edf6ea;border:1px solid #cfe3c8;color:var(--ink)}
 .wml .wm .cb{vertical-align:0}.wml span.wm{display:inline-flex;align-items:center;gap:5px;padding:2px 4px;border-radius:7px}
 .card.wml{display:grid;grid-template-columns:34px 1fr 1fr;gap:4px 8px;align-items:center;max-height:300px;overflow:auto}.card.wml .n{color:var(--mut);font-size:13px;font-variant-numeric:tabular-nums}
 
+.botfr{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}.botfr .chips button{min-height:32px}
+
+.botlen{display:grid;gap:6px}.botlen .chips button{min-height:32px}
+
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -503,7 +507,7 @@ html.light .idea{background:#edf6ea;border:1px solid #cfe3c8;color:var(--ink)}
   </section>
   <section class="panel" id="panel" aria-live="polite"></section>
 </main>
-<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 50</div><div id="ver" title="chess.fun version">v50</div>
+<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 51</div><div id="ver" title="chess.fun version">v51</div>
 <div id="ghost"></div>
 <script>
 function makeEngine(){
@@ -3354,7 +3358,8 @@ function botCustom(o) {                                // a bot from chosen sett
 async function personaPick(fen, P, ply, prevU, clockLeft) {
   const pick = a => a[Math.floor(Math.random() * a.length)], ph = phaseOf(fen, ply);
   RU.setFen(fen); const legal = RU.legalList(), sanOf = {}; for (const m of legal) sanOf[m.uci] = m.san; if (!legal.length) return null;
-  const tBase = () => { if (P.times && P.times[ph] && P.times[ph].length) return pick(P.times[ph]); if (P.times && P.times.m && P.times.m.length) return pick(P.times.m); const s = P.speed || 1; return (ph === 'o' ? 1 + Math.random() * 2.5 : ph === 'm' ? 2.5 + Math.random() * 9 : 2 + Math.random() * 6) * s; };
+  const sc = P.tcPlay && P.tc ? Math.max(.15, Math.min(4, P.tcPlay / P.tc)) : 1;                       // a shorter or longer game than the player's usual one: think proportionally less or more
+  const tBase = () => { if (P.times && P.times[ph] && P.times[ph].length) return pick(P.times[ph]) * sc; if (P.times && P.times.m && P.times.m.length) return pick(P.times.m) * sc; const s = (P.speed || 1) * sc; return (ph === 'o' ? 1 + Math.random() * 2.5 : ph === 'm' ? 2.5 + Math.random() * 9 : 2 + Math.random() * 6) * s; };
   const cap = t => Math.max(.4, Math.min(t, 60, Math.max(1, (clockLeft || 600) * .22)));
   // 1) their own opening moves, as often as they play them
   const bk = ply < 24 && P.book[bkey(fen)]; if (bk) { const e = Object.entries(bk).filter(x => sanOf[x[0]]); if (e.length) { let t = Math.random() * e.reduce((a, x) => a + x[1], 0); for (const x of e) { t -= x[1]; if (t <= 0) return { uci: x[0], think: cap(tBase()), why: 'book' }; } } }
@@ -3373,7 +3378,7 @@ async function personaPick(fen, P, ply, prevU, clockLeft) {
   return { uci: best.c.u, think: cap(tBase() * hard * (recapture ? .5 : 1)), why: 'quality ' + target };
 }
 function botAv(P, cls) { return '<span class="av inv' + (cls ? ' ' + cls : '') + '">' + AVSVG + (P.av ? '<img src="' + esc(P.av) + '" alt="" onerror="this.remove()">' : '') + '</span>'; }
-function botPlay(P, side) { PERSONA = P; if (side === 'r') side = Math.random() < .5 ? 'w' : 'b'; startPlay(STARTFEN, side, 'bots', null, 'bot', { me: P.tc || 600, opp: P.tc || 600, avg: 4 }); }
+function botPlay(P, side, tc) { tc = tc || P.tc || 600; PERSONA = Object.assign({}, P, { tcPlay: tc }); if (side === 'r') side = Math.random() < .5 ? 'w' : 'b'; startPlay(STARTFEN, side, 'bots', null, 'bot', { me: tc, opp: tc, avg: 4 }); }
 let BOTF = { elo: 1200, style: 'bal', w: 'any', e4: 'any', d4: 'any', mist: 'some', speed: 'normal', name: '' };
 function renderBots(msg) {
   view = 'bots'; const my = ++token; Engine.cancelAll(); G.interactive = false; showBoard(false); scrollTo(0, 0);
@@ -3382,7 +3387,8 @@ function renderBots(msg) {
     '<div class="card" style="display:grid;gap:10px"><b>Copy a player</b><div class="mut">Type a chess.com username. chess.fun studies their public games and builds a bot with their openings, their thinking time, their move quality and their rating. It takes a minute or two.</div>' +
       '<div class="row"><input class="fen grow" id="bpuser" placeholder="chess.com username" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="btn go" id="bpgo">Build bot</button></div><div class="mut" id="bpmsg"' + (msg ? '' : ' hidden') + '>' + (msg || '') + '</div><div class="pmeter" id="bpbarw" hidden><i id="bpbar" style="width:0"></i></div></div>' +
     (BOTS.length ? '<h3>Your bots</h3>' + BOTS.map(P => '<div class="card botc" data-b="' + P.id + '"><div class="row">' + botAv(P) + '<span class="grow" style="line-height:1.3"><b>' + esc(P.name) + '</b><br><span class="mut">Rated ' + P.elo + (P.kind === 'player' ? ' · copied from ' + esc(P.user) + ' on ' + P.made : ' · designed by you') + '</span></span></div>' +
-      '<div class="mut botrep" hidden>' + P.report.map(esc).join('<br>') + '</div><div class="row"><button class="btn go grow" data-a="w">Play as White</button><button class="btn grow" data-a="b">Play as Black</button><button class="btn" data-a="code">Challenge code</button><button class="btn" data-a="info">About</button><button class="btn" data-a="del" aria-label="Delete this bot">✕</button></div></div>').join('') : '') +
+      '<div class="mut botrep" hidden>' + P.report.map(esc).join('<br>') + '</div><div class="botlen"><span class="mut">Game length</span><div class="chips" data-tc>' + [...new Set([P.tc || 600, 60, 180, 300, 600, 900, 1800])].map((t, i) => '<button data-v="' + t + '" class="' + (i ? '' : 'on') + '">' + (t < 60 ? t + ' s' : Math.round(t / 60) + ' min') + (i === 0 && P.kind === 'player' ? ' (their usual)' : '') + '</button>').join('') + '</div></div><div class="row"><button class="btn go grow" data-a="w">Play as White</button><button class="btn grow" data-a="b">Play as Black</button><button class="btn" data-a="info">About</button><button class="btn" data-a="del" aria-label="Delete this bot">✕</button></div>' +
+      '<div class="botfr"><span class="mut">With a friend, the person playing has</span><div class="chips" data-hs><button data-v="w" class="on">White</button><button data-v="b">Black</button><button data-v="r">Random</button></div><div class="row"><button class="btn grow" data-a="code">Friend plays it, I watch</button><button class="btn grow" data-a="codeme">I play it, friend watches</button></div></div></div>').join('') : '') +
     '<div class="card" style="display:grid;gap:10px"><b>Design your own</b><input class="fen" id="bfname" placeholder="Bot name" maxlength="24" value="' + esc(BOTF.name) + '">' +
       '<div class="row"><span>Strength</span><span class="grow"></span><b id="bfelov" style="font-size:18px">' + BOTF.elo + '</b></div><input type="range" id="bfelo" min="400" max="2600" step="50" value="' + BOTF.elo + '" style="width:100%;height:30px">' +
       '<div class="mut">Style</div>' + chips('style', [['bal', 'Balanced'], ['attack', 'Attacker'], ['solid', 'Solid'], ['trick', 'Trickster']]) +
@@ -3400,9 +3406,11 @@ function renderBots(msg) {
   panel.querySelectorAll('.chips[data-f] button').forEach(b => b.onclick = () => { BOTF[b.parentNode.dataset.f] = b.dataset.v; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
   $('bfelo').oninput = e => { BOTF.elo = +e.target.value; $('bfelov').textContent = BOTF.elo; }; $('bfname').oninput = e => { BOTF.name = e.target.value; };
   $('bfgo').onclick = () => { const P = botCustom(BOTF); BOTS.unshift(P); if (!botsSave()) BOTS.shift(); BOTF.name = ''; renderBots(); scrollTo(0, 0); };
-  panel.querySelectorAll('.botc').forEach(c => { const P = BOTS.find(b => b.id === +c.dataset.b); c.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { const a = b.dataset.a;
-    if (a === 'code') { b.disabled = true; b.textContent = 'Making a code…'; roomChallenge(P).then(err => { if (err && view === 'bots') { b.disabled = false; b.textContent = 'Challenge code'; toast('No code', err, false); } }); }
-    else if (a === 'info') { const r = c.querySelector('.botrep'); r.hidden = !r.hidden; } else if (a === 'del') { if (b.dataset.sure) { BOTS = BOTS.filter(x => x !== P); botsSave(); renderBots(); } else { b.dataset.sure = 1; b.textContent = 'Delete?'; } } else botPlay(P, a); }); });
+  panel.querySelectorAll('.botc [data-tc] button').forEach(b => b.onclick = () => b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)));
+  panel.querySelectorAll('.botc [data-hs] button').forEach(b => b.onclick = () => b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)));
+  panel.querySelectorAll('.botc').forEach(c => { const P = BOTS.find(b => b.id === +c.dataset.b); const tcOf = () => { const t = c.querySelector('[data-tc] .on'); return t ? +t.dataset.v : P.tc || 600; }; c.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { const a = b.dataset.a;
+    if (a === 'code' || a === 'codeme') { const lab = b.textContent, hs = c.querySelector('[data-hs] .on'); b.disabled = true; b.textContent = 'Making a link…'; roomChallenge(P, hs ? hs.dataset.v : 'w', a === 'codeme', tcOf()).then(err => { if (err && view === 'bots') { b.disabled = false; b.textContent = lab; toast('No link', err, false); } }); }
+    else if (a === 'info') { const r = c.querySelector('.botrep'); r.hidden = !r.hidden; } else if (a === 'del') { if (b.dataset.sure) { BOTS = BOTS.filter(x => x !== P); botsSave(); renderBots(); } else { b.dataset.sure = 1; b.textContent = 'Delete?'; } } else botPlay(P, a, tcOf()); }); });
 }
 
 /* ================= games joined with a code: a friend against a friend, or a friend against a bot, with spectators ================= */
@@ -3412,7 +3420,8 @@ const rcode = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; 
 const rtok = () => [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');
 const seatGet = c => { try { return JSON.parse(localStorage.getItem('mistakeDrills.seat.' + c) || 'null'); } catch (e) { return null; } }, seatSet = (c, s) => { try { localStorage.setItem('mistakeDrills.seat.' + c, JSON.stringify(s)); } catch (e) {} };
 const nickGet = () => { let n = ''; try { n = localStorage.getItem('mistakeDrills.nick') || ''; } catch (e) {} return n || (CC && CC.user) || ''; };
-const roomLink = c => location.origin + location.pathname + '#room=' + c;
+const roomLink = (c, mode) => location.origin + location.pathname + '#room=' + c + (mode ? '&' + mode : '');
+const hostGet = c => { try { return !!localStorage.getItem('mistakeDrills.host.' + c); } catch (e) { return false; } };
 let RM = null, RMF = { side: 'r', tc: 600 };
 function roomHome(msg) {
   roomLeave(); view = 'roomhome'; token++; Engine.cancelAll(); G.interactive = false; showBoard(false); scrollTo(0, 0);
@@ -3433,36 +3442,39 @@ function roomHome(msg) {
 async function roomCreate(kind, meta, sitAs) {
   let code = null; try { for (let i = 0; i < 4 && !code; i++) { const c = rcode(); if (await rpc('chess_room_create', { p_code: c, p_kind: kind, p_meta: meta, p_ms: (meta.tc || 600) * 1000 })) code = c; } } catch (e) { return 'I couldn’t reach the game server. Check your internet and try again.'; }
   if (!code) return 'I couldn’t create a game just now. Try again in a minute.';
+  try { localStorage.setItem('mistakeDrills.host.' + code, '1'); } catch (e) {}
   if (sitAs) { const tok = rtok(); try { if (await rpc('chess_room_sit', { p_code: code, p_side: sitAs, p_tok: tok, p_name: nickGet() || 'Player' })) seatSet(code, { tok, side: sitAs }); } catch (e) {} }
   roomOpen(code, true); return null;
 }
 function roomLeave() { if (!RM) return; clearInterval(RM.poll); clearInterval(RM.tick); for (const id of ['rtop', 'rbot']) { const d = $(id); if (d) d.remove(); } Engine.cancelTag && Engine.cancelTag('room'); RM = null; }
-async function roomOpen(code, fresh) {
+async function roomOpen(code, fresh, mode) {
   roomLeave(); view = 'room'; const my = ++token; Engine.cancelAll(); showBoard(true); $('evalbar').style.display = ''; setBar(null); scrollTo(0, 0); panel.innerHTML = '<div class="mut">Opening game ' + esc(code) + '…</div>';
   let d; try { d = await rpc('chess_room_get', { p_code: code }); } catch (e) { if (my === token) roomHome('I couldn’t reach the game server. Check your internet and try again.'); return; }
   if (my !== token) return; if (!d) return roomHome('There is no game with the code ' + code + '. Check it with your friend.');
   const seat = seatGet(code);
-  RM = { my, code, kind: d.kind, meta: d.meta || {}, start: d.start_fen, ucis: [], sans: [], fens: [d.start_fen], ev: [], cls: [], role: seat ? seat.side : null, tok: seat ? seat.tok : null, names: {}, taken: {}, wms: d.wms, bms: d.bms, movedAt: null, off: 0, result: null, fresh: !!fresh, html: '' };
+  RM = { my, code, kind: d.kind, meta: d.meta || {}, start: d.start_fen, ucis: [], sans: [], fens: [d.start_fen], ev: [], cls: [], role: seat ? seat.side : null, tok: seat ? seat.tok : null, names: {}, taken: {}, wms: d.wms, bms: d.bms, movedAt: null, off: null, result: null, fresh: !!fresh, host: hostGet(code), mode: mode || null, shown: {}, html: '' };
   roomApply(d); RM.poll = setInterval(roomPoll, 1200); RM.tick = setInterval(roomTick, 250); roomRender(); roomBot();
 }
 const rTurn = () => RM.fens[RM.fens.length - 1].split(' ')[1];
 const rSee = () => RM.kind === 'pvp' || !RM.role || !!RM.result;          // who sees the eval bar and ratings: both players of a friend game, every spectator, and everyone once the game is over
-const rLeft = side => { const base = side === 'w' ? RM.wms : RM.bms; if (RM.result || !RM.movedAt || rTurn() !== side) return base; return Math.max(0, base - (Date.now() + RM.off - RM.movedAt)); };
+const rLeft = side => { const R = RM, base = side === 'w' ? R.wms : R.bms; if (R.result || !R.movedAt || rTurn() !== side) return base; let v = Math.max(0, Math.min(base, base - (Date.now() + (R.off || 0) - R.movedAt)));
+  const key = side + R.ucis.length, s = R.shown[key]; if (s != null && v > s) v = s; R.shown = { [key]: v }; return v; };          // a running clock only ever counts down
 function roomApply(d) {
-  const R = RM; R.off = d.now - Date.now(); R.names = { w: d.white_name, b: d.black_name }; R.taken = { w: d.white_taken, b: d.black_taken }; R.wms = d.wms; R.bms = d.bms; R.movedAt = d.moved_at; const was = R.result; R.result = d.result || null; R.meta = d.meta || R.meta;
+  const R = RM, off = d.now - Date.now(); if (R.off == null || Math.abs(off - R.off) > 1500) R.off = off; else R.off = Math.max(R.off, off);          // replies arrive a little late, never early: the largest value seen is the closest to the server's clock
+  R.names = { w: d.white_name, b: d.black_name }; R.taken = { w: d.white_taken, b: d.black_taken }; R.wms = d.wms; R.bms = d.bms; R.movedAt = d.moved_at; const was = R.result; R.result = d.result || null; R.meta = d.meta || R.meta;
   const mv = d.moves ? d.moves.split(' ') : []; let grew = false;
   if (mv.length < R.ucis.length || R.ucis.some((u, i) => u !== mv[i])) { R.ucis = []; R.sans = []; R.fens = [R.start]; R.ev = []; R.cls = []; }
   for (let i = R.ucis.length; i < mv.length; i++) { const f = R.fens[i]; RU.setFen(f); const m = RU.legalList().find(x => x.uci === mv[i]); if (!m) break; R.ucis.push(m.uci); R.sans.push(m.san); R.fens.push(after(f, m.uci)); grew = true; }
   if (grew) sfx(/x/.test(R.sans[R.sans.length - 1]) ? 'capture' : 'move'); if (R.result && !was) sfx('end');
   return grew || R.result !== was;
 }
-async function roomPoll() { const R = RM; if (!R || view !== 'room' || token !== R.my) return roomLeave(); if (R.busy) return; let d; try { d = await rpc('chess_room_get', { p_code: R.code }); } catch (e) { R.offline = true; return roomRender(); } if (RM !== R || !d) return; R.offline = false; roomApply(d); roomRender(); roomBot(); }
+async function roomPoll() { const R = RM; if (!R || view !== 'room' || token !== R.my) return roomLeave(); if (R.busy) return; let d; try { d = await rpc('chess_room_get', { p_code: R.code }); } catch (e) { R.offline = true; return roomRender(); } if (RM !== R || !d) return; R.offline = false; roomApply(d); await roomPre(); if (RM !== R) return; roomRender(); roomBot(); }
 function roomEval(i) { const R = RM; if (!R || R.ev[i] || !rSee()) return; R.ev[i] = 'wait'; const fen = R.fens[i];
   Engine.analyse(fen, R.ev.filter(x => x === 'wait').length > 2 ? 450 : 800, null, { tag: 'room', multipv: 8 }).then(r => { if (RM !== R || R.fens[i] !== fen) return; if (!r) { R.ev[i] = null; return; } R.ev[i] = r;
     for (const j of [i - 1, i]) if (j >= 0 && R.ucis[j] && typeof R.ev[j] === 'object' && R.ev[j] && typeof R.ev[j + 1] === 'object' && R.ev[j + 1] && !R.cls[j]) R.cls[j] = rate(R.ev[j], R.ev[j + 1], R.ucis[j], R.fens[j + 1], j > 0 && isBad(R.cls[j - 1]), { fenBefore: R.fens[j], prevTo: j > 0 ? R.ucis[j - 1].slice(2, 4) : null });
     roomRender(); }); }
 const rFmt = ms => { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
-function roomTick() { const R = RM; if (!R || view !== 'room') return; for (const [id, side] of [['rct', R.flip ? 'w' : 'b'], ['rcb', R.flip ? 'b' : 'w']]) { const el = $(id); if (el) { const t = rFmt(rLeft(side)); if (el.textContent !== t) el.textContent = t; el.classList.toggle('on', !R.result && rTurn() === side && !!R.movedAt); } }
+function roomTick() { const R = RM; if (!R || view !== 'room') return; for (const [id, side] of [['rct', R.flip ? 'w' : 'b'], ['rcb', R.flip ? 'b' : 'w']]) { const el = $(id); if (el) { const t = rFmt(rLeft(side)), on = !R.result && rTurn() === side; if (el.textContent !== t) el.textContent = t; if (el.classList.contains('on') !== on) el.classList.toggle('on', on); } }
   if (!R.result && R.movedAt && R.role && R.tok && !R.flagging) { const t = rTurn(), botSide = R.kind === 'bot' ? (R.meta.human === 'w' ? 'b' : 'w') : null;       // a seated player's device calls time: its own flag, the opponent's, or the bot's
     if (rLeft(t) <= 0) { R.flagging = true; rpc('chess_room_end', { p_code: R.code, p_tok: R.tok, p_result: (t === 'w' ? '0-1' : '1-0') + ' on time' }).catch(() => {}).then(() => { R.flagging = false; }); } } }
 async function roomSend(uci, wms, bms) {                  // returns true when the server took the move
@@ -3479,23 +3491,31 @@ async function roomBot() {                                // in a bot game, the 
   let r = null; try { r = await personaPick(R.fens[n], R.meta.bot, n, R.ucis[n - 1], left); } catch (e) {} if (RM !== R || R.ucis.length !== n) { R.botBusy = false; return; }
   let uci = r && r.uci; RU.setFen(R.fens[n]); const legal = RU.legalList(); if (!uci || !legal.find(x => x.uci === uci)) uci = legal[0] && legal[0].uci; if (!uci) { R.botBusy = false; return; }
   const wait = (r ? r.think : 1) * 1000 - (performance.now() - t0); if (wait > 0) await sleep(wait); if (RM !== R || R.ucis.length !== n || R.result) { R.botBusy = false; return; }
-  const w = botSide === 'w' ? rLeft('w') : R.wms, b = botSide === 'b' ? rLeft('b') : R.bms; await roomSend(uci, w, b); R.botBusy = false; if (RM === R) { R.html = ''; roomRender(); }
+  const w = botSide === 'w' ? rLeft('w') : R.wms, b = botSide === 'b' ? rLeft('b') : R.bms; await roomSend(uci, w, b); R.botBusy = false; if (RM === R) { await roomPre(); if (RM === R) { R.html = ''; roomRender(); roomBot(); } }
+}
+async function roomPre() {                                // play a queued move as soon as it is your turn, if it is still legal
+  const R = RM; if (!R || !R.pre || R.result || R.role !== rTurn() || R.busy) return; const u = R.pre; R.pre = null; RU.setFen(R.fens[R.fens.length - 1]);
+  if (RU.legalList().find(x => x.uci === u)) await roomMyMove(u); else { R.html = ''; R.posKey = ''; roomRender(); }
 }
 function roomBars() {
   const R = RM, sec = $('boardsec'); if (!$('rtop')) { const mk = id => { const d = document.createElement('div'); d.className = 'wname rname'; d.id = id; return d; }; sec.insertBefore(mk('rtop'), sec.firstChild); sec.querySelector('.bwrap').after(mk('rbot')); }
   const bot = R.kind === 'bot' ? R.meta.bot : null, botSide = bot ? (R.meta.human === 'w' ? 'b' : 'w') : null;
   for (const [id, side] of [['rtop', R.flip ? 'w' : 'b'], ['rbot', R.flip ? 'b' : 'w']]) { const isBot = side === botSide, nm = isBot ? bot.name : R.names[side] || (R.taken[side] ? (side === 'w' ? 'White' : 'Black') : 'Waiting for a player…');
-    const h = (isBot ? botAv(bot, 'sm') : '<span class="wav ' + side + '">' + AVSVG + '</span>') + '<b>' + esc(nm) + '</b>' + (isBot ? '<span class="wrt">(' + bot.elo + ')</span>' : '') + (R.role === side ? '<span class="wrt">you</span>' : '') + '<span class="grow"></span><span class="wclk" id="' + (id === 'rtop' ? 'rct' : 'rcb') + '">' + rFmt(rLeft(side)) + '</span>';
+    const h = (isBot ? botAv(bot, 'sm') : '<span class="wav ' + side + '">' + AVSVG + '</span>') + '<b>' + esc(nm) + '</b>' + (isBot ? '<span class="wrt">(' + bot.elo + ')</span>' : '') + (R.role === side ? '<span class="wrt">you</span>' : '') + '<span class="grow"></span><span class="wclk" id="' + (id === 'rtop' ? 'rct' : 'rcb') + '"></span>';
     if ($(id)._h !== h) { $(id).innerHTML = h; $(id)._h = h; } }
+  roomTick();
 }
 function roomRender() {
   const R = RM; if (!R || view !== 'room') return; const n = R.ucis.length, f = R.fens[n], turn = rTurn(), see = rSee(), u = R.ucis[n - 1];
   R.flip = R.role ? R.role === 'b' : (R.kind === 'bot' && R.meta.human === 'b');
   if (see) for (let i = Math.max(0, n - 40); i <= n; i++) roomEval(i);
   const c = see && n ? R.cls[n - 1] : null, key = f + '|' + (c || '') + '|' + R.flip;
-  if (R.posKey !== key) { R.posKey = key; setPos(f, { flip: R.flip, last: u ? [u.slice(0, 2), u.slice(2, 4)] : [], badge: c ? bdgOf(c, rankOf(R.ev[n - 1], u), SQI(u.slice(2, 4))) : null }); }
+  const gameOn = !R.result && (R.kind === 'bot' || (R.taken.w && R.taken.b)), canPre = !!R.role && R.role !== turn && gameOn;
+  if (!canPre) R.pre = null; const key2 = key + '|' + (canPre ? 'pre' + (R.pre || '') : '');
+  if (R.posKey !== key2) { R.posKey = key2; const fi = canPre ? (() => { const p = f.split(' '); p[1] = R.role; p[3] = '-'; return p.join(' '); })() : f;      // while waiting, the board accepts a move for your side: it is kept and played the moment your turn comes
+    setPos(fi, { flip: R.flip, last: u ? [u.slice(0, 2), u.slice(2, 4)] : [], badge: c ? bdgOf(c, rankOf(R.ev[n - 1], u), SQI(u.slice(2, 4))) : null, arrows: R.pre ? [[R.pre, 'g']] : [] }); }
   const e = see ? R.ev[n] : null; if (e && typeof e === 'object') setBar(e, turn); else setBar(null); $('evalbar').style.visibility = see ? '' : 'hidden';
-  const mine = R.role === turn && !R.result && (R.kind === 'bot' || (R.taken.w && R.taken.b)); G.interactive = mine; G.onMove = mine ? roomMyMove : null;
+  const mine = R.role === turn && gameOn; G.interactive = mine || canPre; G.onMove = mine ? roomMyMove : canPre ? (uci => { R.pre = uci; R.html = ''; roomRender(); }) : null;
   roomBars();
   const human = R.kind === 'bot' ? R.meta.human || 'w' : null, free = R.kind === 'bot' ? (!R.taken[human] ? [human] : []) : ['w', 'b'].filter(s => !R.taken[s]);
   const who = s => s === 'w' ? 'White' : 'Black', resTxt = r => { const [a, ...b] = r.split(' '); return (a === '1-0' ? 'White won' : a === '0-1' ? 'Black won' : 'Draw') + (b.length ? ' by ' + b.join(' ').replace('on time', 'time').replace('resigned', 'resignation') : ''); };
@@ -3503,27 +3523,34 @@ function roomRender() {
   let ml = ''; const pill = i => see ? (R.cls[i] ? cbadge(R.cls[i], rankOf(R.ev[i], R.ucis[i])) : '<i class="pend">…</i>') : '';
   const first = R.start.split(' ')[1], off = first === 'b' ? 1 : 0, cell = i => i < 0 || i >= n ? '<span></span>' : '<span class="wm' + (i === n - 1 ? ' on' : '') + '">' + esc(R.sans[i]) + ' ' + pill(i) + '</span>';
   for (let r = 0; r * 2 - off < n; r++) ml += '<span class="n">' + (r + 1) + '.</span>' + cell(r * 2 - off) + cell(r * 2 + 1 - off);
-  const share = (R.kind === 'pvp' && !(R.taken.w && R.taken.b)) || (R.kind === 'bot' && !R.taken[human]) || R.fresh;
-  const html = '<div class="row"><button class="btn" id="rback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><span class="grow wsd"><b>' + esc(status) + '</b>' + (R.offline ? '<small>Connection lost. Trying again…</small>' : !R.role ? '<small>You are watching</small>' : '') + '</span><button class="rushclock" id="rcodeb" style="font-size:13px;cursor:pointer" title="Copy the link to this game">' + R.code + '</button></div>' +
-    (share ? '<div class="card" style="display:grid;gap:8px"><div>' + (R.kind === 'bot' ? 'Send this to the person who should play <b>' + esc(R.meta.bot.name) + '</b>. Open the same code yourself to watch.' : 'Send this to your friend. The game starts when they join.') + '</div><div class="rcodebig">' + R.code + '</div><input class="fen" id="rlink" readonly value="' + esc(roomLink(R.code)) + '"><button class="btn go" id="rcopy">Copy the link</button></div>' : '') +
-    (!R.role && free.length && !R.result ? '<div class="row">' + free.map(s => '<button class="btn go grow" data-sit="' + s + '">' + (R.kind === 'bot' ? 'Play ' + esc(R.meta.bot.name) + ' as ' + who(s) : 'Play as ' + who(s)) + '</button>').join('') + '</div><div class="mut">Or just stay here to watch.</div>' : '') +
+  const started = n > 0, iPlayBot = R.kind === 'bot' && !!R.role, friendSeatOpen = R.kind === 'bot' ? !R.taken[human] : !(R.taken.w && R.taken.b);
+  // the creator gets the link to send: a "play" link when the friend is to play, a "watch" link when the creator plays the bot
+  const share = !R.result && ((R.host && (iPlayBot ? !started : friendSeatOpen)) || R.fresh), linkMode = iPlayBot ? 'watch' : 'play';
+  const canSit = !R.role && free.length && !R.result && R.mode !== 'watch', hostWaits = R.host && R.kind === 'bot' && !R.role;
+  const html = '<div class="row"><button class="btn" id="rback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><span class="grow wsd"><b>' + esc(hostWaits && friendSeatOpen ? 'Waiting for your friend' : status) + '</b>' + (R.offline ? '<small>Connection lost. Trying again…</small>' : !R.role ? '<small>You are watching</small>' : '') + '</span><button class="rushclock" id="rcodeb" style="font-size:13px;cursor:pointer" title="Copy a watch-only link to this game">' + R.code + '</button></div>' +
+    (share ? '<div class="card" style="display:grid;gap:8px"><div>' + (iPlayBot ? 'Send this link to a friend and they can <b>watch you play</b>, with the eval bar and move ratings.' : R.kind === 'bot' ? 'Send this link to the person who should play <b>' + esc(R.meta.bot.name) + '</b>. Stay on this screen: the game shows up here as soon as they start.' : 'Send this link to your friend. The game starts when they join.') + '</div><input class="fen" id="rlink" readonly value="' + esc(roomLink(R.code, linkMode)) + '"><button class="btn go" id="rcopy">Copy the link</button>' + (iPlayBot ? '' : '<button class="btn ghost" id="rcopyw" style="justify-self:start;color:var(--mut);min-height:32px">Copy a watch-only link for someone else</button>') + '</div>' : '') +
+    (canSit && !hostWaits ? '<div class="row">' + free.map(s => '<button class="btn go big grow" data-sit="' + s + '">' + (R.kind === 'bot' ? 'Play ' + esc(R.meta.bot.name) : 'Play as ' + who(s)) + '</button>').join('') + '</div>' + (R.kind === 'bot' ? '<div class="mut">You play ' + who(human) + '. ' + esc(R.meta.bot.name) + ' is rated ' + R.meta.bot.elo + ' and thinks at a human pace.</div>' : R.mode === 'play' ? '' : '<div class="mut">Or just stay here to watch.</div>') : '') +
+    (canSit && hostWaits && friendSeatOpen ? '<button class="btn ghost" data-sit="' + human + '" style="justify-self:start;color:var(--mut);min-height:32px">Play it myself instead</button>' : '') +
     (see ? qkey() : R.kind === 'bot' && R.role ? '<div class="mut">Move ratings appear when the game is over. Anyone watching sees them live.</div>' : '') +
     '<div class="card wml">' + (ml || '<span class="mut" style="grid-column:1/-1">Moves appear here.</span>') + '</div>' +
+    (R.pre ? '<button class="btn" id="rpre">Premove set (green arrow). Tap to cancel</button>' : canPre ? '<div class="mut">You can make your next move now. It is played the moment it’s your turn.</div>' : '') +
     (R.role && !R.result && n >= 1 ? '<button class="btn warn" id="rresign">Resign</button>' : '') +
     (R.result ? '<button class="btn go" id="ranalyze">Look through the game</button>' : '');
   if (html === R.html) return; R.html = html; const keep = panel.querySelector('.wml') ? panel.querySelector('.wml').scrollTop : null; panel.innerHTML = html;
   const box = panel.querySelector('.wml'); if (box) box.scrollTop = box.scrollHeight;
-  const copy = async () => { let ok = false; try { await navigator.clipboard.writeText(roomLink(R.code)); ok = true; } catch (e) {} if (ok) toast('Link copied', 'Send it to your friend. The code is ' + R.code + '.', true); else { const i = $('rlink'); if (i) { i.focus(); i.select(); } } R.fresh = true; };
-  $('rback').onclick = () => { roomLeave(); roomHome(); }; $('rcodeb').onclick = copy; if ($('rcopy')) $('rcopy').onclick = copy; if ($('rlink')) $('rlink').onclick = e => e.target.select();
+  const copy = async m => { const link = roomLink(R.code, m); let ok = false; try { await navigator.clipboard.writeText(link); ok = true; } catch (e) {} if (ok) toast(m === 'watch' ? 'Watch link copied' : 'Link copied', m === 'watch' ? 'Whoever opens it can only watch.' : 'Whoever opens it gets a Play button.', true); else { const i = $('rlink'); if (i) { i.value = link; i.focus(); i.select(); } else toast('Copy this link', link, true); } };
+  $('rback').onclick = () => { roomLeave(); roomHome(); }; $('rcodeb').onclick = () => copy('watch'); if ($('rcopy')) $('rcopy').onclick = () => copy(linkMode); if ($('rcopyw')) $('rcopyw').onclick = () => copy('watch'); if ($('rlink')) $('rlink').onclick = e => e.target.select();
   panel.querySelectorAll('[data-sit]').forEach(b => b.onclick = async () => { b.disabled = true; const tok = rtok(), side = b.dataset.sit; let ok = false; try { ok = await rpc('chess_room_sit', { p_code: R.code, p_side: side, p_tok: tok, p_name: nickGet() || (side === 'w' ? 'White' : 'Black') }); } catch (e) {}
-    if (RM !== R) return; if (ok) { R.role = side; R.tok = tok; R.fresh = false; seatSet(R.code, { tok, side }); R.taken[side] = true; R.names[side] = nickGet() || R.names[side]; R.html = ''; R.posKey = ''; roomRender(); roomBot(); } else { toast('That seat was just taken', 'You can still watch.', false); roomPoll(); } });
+    if (RM !== R) return; if (ok) { R.role = side; R.tok = tok; R.fresh = false; R.mode = null; seatSet(R.code, { tok, side }); R.taken[side] = true; R.names[side] = nickGet() || R.names[side]; R.html = ''; R.posKey = ''; roomRender(); roomBot(); } else { toast('That seat was just taken', 'You can still watch.', false); roomPoll(); } });
+  if ($('rpre')) $('rpre').onclick = () => { R.pre = null; R.html = ''; roomRender(); };
   if ($('rresign')) $('rresign').onclick = async e => { if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = 'Tap again to resign'; return; } try { await rpc('chess_room_end', { p_code: R.code, p_tok: R.tok, p_result: (R.role === 'w' ? '0-1' : '1-0') + ' resigned' }); } catch (x) {} roomPoll(); };
   if ($('ranalyze')) $('ranalyze').onclick = () => { const st = R.start, mv = R.ucis.slice(), fl = R.flip; roomLeave(); AN = { start: st, moves: mv, flip: fl, k: mv.length }; go('analyze'); };
 }
-function roomChallenge(P) {                               // a code that pairs someone against this bot
-  const bot = JSON.parse(JSON.stringify(P)); return roomCreate('bot', { tc: P.tc || 600, bot, human: 'w', by: nickGet() }, null);
+function roomChallenge(P, human, iPlay, tc) {                 // a code for a game against this bot: either a friend plays and I watch, or I play and a friend watches
+  if (human !== 'w' && human !== 'b') human = Math.random() < .5 ? 'w' : 'b';
+  tc = tc || P.tc || 600; const bot = JSON.parse(JSON.stringify(P)); bot.tcPlay = tc; return roomCreate('bot', { tc, bot, human, by: nickGet() }, iPlay ? human : null);
 }
-function roomHash() { const m = /^#room=([A-HJ-NP-Z2-9]{6})$/i.exec(location.hash); if (m) roomOpen(m[1].toUpperCase()); }
+function roomHash() { const m = /^#room=([A-HJ-NP-Z2-9]{6})(?:&(play|watch))?$/i.exec(location.hash); if (m) roomOpen(m[1].toUpperCase(), false, m[2] ? m[2].toLowerCase() : null); }
 addEventListener('load', () => setTimeout(roomHash, 350)); addEventListener('hashchange', roomHash);
 
 /* ---------- high-tech effects: background network, bursts, ripples, count-ups, haptics ---------- */
