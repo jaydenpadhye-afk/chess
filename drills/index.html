@@ -475,7 +475,7 @@ html.light .gcard{border-bottom:1px solid var(--line);border-radius:0}
   </section>
   <section class="panel" id="panel" aria-live="polite"></section>
 </main>
-<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 46</div>
+<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 47</div>
 <div id="ghost"></div>
 <script>
 function makeEngine(){
@@ -1256,6 +1256,37 @@ function startDrill() {
     const mix = []; while (own.length || gen.length) { if (own.length) mix.push(own.shift()); if (gen.length) mix.push(gen.shift()); }
     startSession([...spread(shuffle(ready.filter(id => !isNew(id)))), ...mix, ...rest]);
 }
+
+/* ---------- share a game review as a link: the game and its ratings are packed into the link itself, nothing is uploaded ---------- */
+const SHC = { book: 'k', brilliant: 'B', great: 'G', best: 'b', excellent: 'e', good: 'g', inaccuracy: 'i', mistake: 'm', miss: 'x', blunder: 'q' }, SHD = Object.fromEntries(Object.entries(SHC).map(x => [x[1], x[0]]));
+const b64u = { enc: u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); },
+  dec: t => { const s = atob(t.replace(/-/g, '+').replace(/_/g, '/')), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; } };
+async function sharePack(obj) { const raw = new TextEncoder().encode(JSON.stringify(obj));
+  try { if (typeof CompressionStream !== 'undefined') { const z = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); return 'z' + b64u.enc(z); } } catch (e) {}
+  return 'j' + b64u.enc(raw); }
+async function shareUnpack(t) { const u = b64u.dec(t.slice(1)); if (t[0] === 'j') return JSON.parse(new TextDecoder().decode(u));
+  return JSON.parse(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()); }
+async function shareReview(g) {
+  buildGame(g); const done = g.ev.length === g.fens.length && g.ev.every(e => e && typeof e === 'object') && g.cls.length >= g.ucis.length - 0 && g.cls.slice(0, g.ucis.length).every(Boolean);
+  const nm = g.names || [], o = { v: 1, w: nm[0] || 'White', b: nm[1] || 'Black', r: g.result || '*', d: g.date || '', m: g.me || '', s: g.sans.join(' ') };
+  if (done) { o.c = g.cls.slice(0, g.ucis.length).map(c => SHC[c] || '-').join(''); o.e = g.ev.map(e => [Math.round(e.score), e.mate ?? '', (e.pv && e.pv[0]) || '', e.second ? Math.round(e.second.score) : ''].join(',')).join(';'); }
+  const link = location.origin + location.pathname + '#r=' + await sharePack(o), title = o.w + ' vs ' + o.b + ' · game review';
+  if (navigator.share && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) { try { await navigator.share({ title, url: link }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  let ok = false; try { await navigator.clipboard.writeText(link); ok = true; } catch (e) {}
+  if (ok) toast('Link copied', done ? 'Send it to anyone. They see this review straight away.' : 'Send it to anyone. Their device will rate the moves when they open it.', true);
+  else if (RV && RV.g === g) { RV.link = link; drawReview(true); const i = $('glink'); if (i) { i.focus(); i.select(); } }
+  return link;
+}
+async function shareOpen() {
+  const m = /^#r=([zj][A-Za-z0-9_-]+)$/.exec(location.hash); if (!m) return; let o; try { o = await shareUnpack(m[1]); } catch (e) { return toast('That link is broken', 'Ask for it to be sent again. Part of it may have been cut off.', false); }
+  if (!o || typeof o.s !== 'string' || o.s.length > 6000) return; const clean = x => String(x || '').replace(/[<>"]/g, '').slice(0, 40);
+  const id = 9e6 + Math.floor(Math.random() * 1e6), g = { id, title: 'Shared: ' + clean(o.w) + ' vs ' + clean(o.b), opp: clean(o.b), date: clean(o.d), result: ['1-0', '0-1', '1/2-1/2'].includes(o.r) ? o.r : '*', tc: 0, me: o.m === 'b' ? 'b' : o.m === 'w' ? 'w' : null, san: o.s.split(' ').filter(x => /^[A-Za-z0-9+#=x-]{2,8}$/.test(x)).join(' '), times: null, names: [clean(o.w), clean(o.b)], shared: true };
+  buildGame(g); if (g.ucis.length < 2) return toast('That link is broken', 'The game inside it could not be read.', false);
+  if (typeof o.c === 'string' && typeof o.e === 'string') { const ev = o.e.split(';').map(x => { const p = x.split(','); return { score: +p[0] || 0, mate: p[1] === '' || p[1] == null ? null : +p[1], pv: /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(p[2] || '') ? [p[2]] : [], depth: 0, second: p[3] === '' || p[3] == null ? null : { score: +p[3] || 0 } }; });
+    if (ev.length === g.fens.length && o.c.length >= g.ucis.length) { g.ev = ev; g.cls = [...o.c].slice(0, g.ucis.length).map(c => SHD[c] || null); REVIEWS[id] = { n: g.ucis.length, cls: g.cls.slice(), ev: ev.map(e => [e.score, e.mate, e.pv[0] || null, e.second ? e.second.score : null]) }; } }
+  g.me = null; GAMES.push(g); openReview(g); RV.flip = o.m === 'b'; RV.note = 'Shared review: ' + g.names[0] + ' vs ' + g.names[1] + (g.result !== '*' ? ' (' + g.result + ')' : '') + '. It is not saved to your games.'; drawReview(true);
+}
+addEventListener('load', () => setTimeout(shareOpen, 300)); addEventListener('hashchange', shareOpen);
 /* ---------- drill: home ---------- */
 function boxes() { const b = [0, 0, 0, 0]; for (const p of POS) { const x = isNew(p.id) ? -1 : rec(p.id).b; b[x < 0 ? 0 : x === 0 ? 1 : x < 4 ? 2 : 3]++; } return b; }
 const BCOL = ['#6b6964', 'var(--bad)', 'var(--hint)', 'var(--green)'], BNAME = ['Not tried', 'Missed', 'Learning', 'Mastered'];
@@ -1849,19 +1880,19 @@ async function openReview(g) {
   if (g.pre) { g.pre.forEach((e, i) => { if (e && (e.depth >= 12 || e.mate != null) && !g.ev[i]) g.ev[i] = e; }); g.pre = null; }
   const todo = []; for (let i = 0; i < g.fens.length; i++) if (!g.ev[i]) todo.push(i);
   const rateAt = i => { if (i > 0 && g.ev[i] && g.ev[i - 1]) g.cls[i - 1] = rate(g.ev[i - 1], g.ev[i], g.ucis[i - 1], g.fens[i], i > 1 && isBad(g.cls[i - 2]), { fenBefore: g.fens[i - 1], prevTo: i > 1 ? g.ucis[i - 2].slice(2, 4) : null }); };
-  for (let i = 1; i < g.fens.length; i++) rateAt(i);
+  for (let i = 1; i < g.fens.length; i++) if (!g.cls[i - 1]) rateAt(i);          // ratings already worked out (a saved or shared review) are kept as they are
   if (view === 'review') drawReview(true);
   for (const i of todo) {
     const r = await Engine.analyse(g.fens[i], T, null, { multipv: 2 }); if (my !== token) return;
     g.ev[i] = r; rateAt(i); rateAt(i + 1);
     if (view === 'review') drawReview(true);
   }
-  for (let i = 1; i < g.fens.length; i++) rateAt(i);
+  for (let i = 1; i < g.fens.length; i++) if (!g.cls[i - 1] || todo.length) rateAt(i);
   if (false) {
     if (i > 0) g.cls[i - 1] = rate(g.ev[i - 1], r, g.ucis[i - 1], g.fens[i], i > 1 && isBad(g.cls[i - 2]), { fenBefore: g.fens[i - 1], prevTo: i > 1 ? g.ucis[i - 2].slice(2, 4) : null });
     if (view === 'review') drawReview(true);
   }
-  REVIEWS[g.id] = { n: g.ucis.length, cls: g.cls, ev: g.ev.map(e => [e.score, e.mate ?? null, e.pv[0] || null, e.second ? e.second.score : null]) }; try { localStorage.setItem('mistakeDrills.reviews2', JSON.stringify(REVIEWS)); } catch (e) {}
+  REVIEWS[g.id] = { n: g.ucis.length, cls: g.cls, ev: g.ev.map(e => [e.score, e.mate ?? null, e.pv[0] || null, e.second ? e.second.score : null]) }; if (g.shared) return; try { localStorage.setItem('mistakeDrills.reviews2', JSON.stringify(Object.fromEntries(Object.entries(REVIEWS).filter(x => +x[0] < 9e6)))); } catch (e) {}
   const added = autoDrills(g); if (added && view === 'review') { RV.note = added + ' of your mistakes from this game ' + (added === 1 ? 'was' : 'were') + ' added to your drills.'; drawReview(true); }
 }
 function drawReview(keepScroll) {
@@ -1887,13 +1918,14 @@ function drawReview(keepScroll) {
   for (let i = 0; i < n; i += 2) { ml += '<span class="n">' + (i / 2 + 1) + '.</span>'; for (const j of [i, i + 1]) ml += j < n ? '<button data-k="' + (j + 1) + '" class="' + (k === j + 1 ? 'on' : '') + '">' + esc(g.sans[j]) + cbadge(g.cls[j]) + '</button>' : '<span></span>'; }
   ml += '</div>';
   const mover = g.me ? (g.me === 'w' ? 'White' : 'Black') : k > 0 ? (k % 2 ? 'White' : 'Black') : 'White';
-  panel.innerHTML = '<div class="row"><button class="btn ghost" id="gback">‹ Games</button><span class="grow"></span><button class="btn ghost" id="gflip">Flip board</button></div>' +
+  panel.innerHTML = '<div class="row"><button class="btn ghost" id="gback">‹ Games</button><span class="grow"></span><button class="btn ghost" id="gshare">Share</button><button class="btn ghost" id="gflip">Flip board</button></div>' + (RV.link ? '<div class="card" style="display:grid;gap:6px"><div class="mut">Copy this link and send it. The whole review is inside the link.</div><input class="fen" id="glink" readonly value="' + esc(RV.link) + '"></div>' : '') +
     '<div><h2>' + esc(g.title) + ' <span class="mut">' + esc(g.result) + '</span></h2>' + (g.opening || g.me ? '<div class="mut">' + esc(g.opening || '') + (g.me ? (g.opening ? ' · ' : '') + 'You were ' + (g.me === 'w' ? 'White' : 'Black') : '') + '</div>' : '') + '</div>' +
     '<div class="card">' + info + '</div>' + (RV.note ? '<div class="idea">' + esc(RV.note) + '</div>' : '') +
     '<div class="row"><button class="btn" id="gprev"' + (k ? '' : ' disabled') + '>◀</button><button class="btn" id="gnext"' + (k < n ? '' : ' disabled') + '>▶</button><button class="btn go grow" id="gplay">▶ Play on as ' + mover + (k > 0 ? (g.me && (k % 2 ? 'w' : 'b') !== g.me ? ' from your move before this' : ' from before this move') : '') + '</button></div>' +
     sum + ml;
   $('gback').onclick = () => { token++; Engine.cancelAll(); renderGames(); };
   $('gflip').onclick = () => { RV.flip = !RV.flip; drawReview(); };
+  $('gshare').onclick = () => shareReview(g); if ($('glink')) { $('glink').onclick = e => e.target.select(); }
   const to = kk => { RV.anim = kk === RV.k + 1; RV.k = kk; drawReview(true); };
   $('gprev').onclick = () => to(k - 1); $('gnext').onclick = () => to(k + 1);
   panel.querySelectorAll('[data-k]').forEach(b => b.onclick = () => to(+b.dataset.k));
@@ -2734,7 +2766,7 @@ function watchHome(note, from) {
   if (from) WFROM = from; view = 'watchhome'; token++; Engine.cancelAll(); G.interactive = false; showBoard(false); scrollTo(0, 0);
   panel.innerHTML = '<div class="row"><button class="btn" id="wback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>Watch a game live</b></div>' +
     '<div class="mut">Open your friend’s game on chess.com in another tab, then share that tab here. chess.fun follows the board and shows who’s winning and how good each move was. It works with Lichess and other chess sites too.</div>' +
-    '<div class="card" style="display:grid;gap:6px"><h3>How it plays back</h3><div class="mut">• <b>Someone else’s game:</b> it plays back <b>20 seconds behind</b>, like a TV broadcast, with running clocks. For this, keep chess.com’s left sidebar (with your username) visible in the shared tab, so chess.fun can see you are not one of the players.<br>• <b>Your own game, or when it can’t tell:</b> it stays <b>one move behind</b>, with no clocks.<br>• “What was best” for a move unlocks one move after it appears. The full review unlocks when you stop watching.</div></div>' +
+    '<div class="card" style="display:grid;gap:6px"><h3>How it plays back</h3><div class="mut">• <b>Someone else’s game:</b> it plays back <b>10 seconds behind</b> (tap the LIVE chip for 20 or 30), like a TV broadcast, with running clocks. For this, keep chess.com’s left sidebar (with your username) visible in the shared tab, so chess.fun can see you are not one of the players.<br>• <b>Your own game, or when it can’t tell:</b> it stays <b>one move behind</b>, with no clocks.<br>• “What was best” for a move unlocks one move after it appears. The full review unlocks when you stop watching.</div></div>' +
     (watchOK() ? '<button class="btn go big" id="wgo">Choose a tab or window to watch</button>' : '<div class="pzwhy">This needs a computer browser (Chrome, Edge or Firefox). Phones and tablets don’t allow websites to see the screen. On a phone, use Scan a screenshot.</div>') +
     (note ? '<div class="pzwhy">' + esc(note) + '</div>' : '');
   $('wback').onclick = () => go(WFROM); if ($('wgo')) $('wgo').onclick = watchStart;
@@ -2883,7 +2915,7 @@ function wSide(W, i) {                                   // a plain verdict inst
 
 /* how many moves are on show. Watching someone else's game (checked from the shared screen): everything plays back 20 seconds late, like a TV broadcast.
    Otherwise: one move behind the real game. */
-const WDELAY = 20000;
+let WDELAY = 10000; try { const v = +localStorage.getItem('mistakeDrills.wdelay'); if ([10000, 20000, 30000].includes(v)) WDELAY = v; } catch (e) {}      // 10 seconds is the shortest: a move's rating needs the engine to look at the positions before and after it, and the clocks have to line up with the board
 function wShown(W) { const real = W.ucis.length; if (W.spec !== 'yes') return W.over ? real : Math.max(0, real - 1); const T = performance.now() - WDELAY; let n = 0; while (n < real && W.plyT[n] <= T) n++; return n; }
 function wThumb(W) {                                     // a tiny copy of the board picture, used only to tell "still" from "moving"
   if (!W.tc) { W.tc = document.createElement('canvas'); W.tc.width = W.tc.height = 64; } const b = W.box, x = W.tc.getContext('2d', { willReadFrequently: true });
@@ -3027,14 +3059,15 @@ function wPaint(statusOnly) {
   const rk = i => { const c = W.cls[i]; if (!c || c === 'book') return ''; const r = wRank(W, i); return r ? '<small>#' + r + '</small>' : r === 0 ? '<small>#10+</small>' : ''; };
   const cell = i => i < 0 || i >= n ? '<span></span>' : (() => { const c = rated(i) ? W.cls[i] : null; if (!W.ucis[i]) return '<span class="wgap" title="Moves that were not seen">…</span>'; return '<button class="wm' + (at === i ? ' on' : '') + '" data-i="' + i + '">' + esc(W.sans[i]) + (c ? '<i style="background:' + CLS[c][1] + '" title="' + CLS[c][2] + '">' + (c === 'book' ? '≡' : CLS[c][0]) + '</i>' + rk(i) : '<i class="pend">…</i>') + '</button>'; })();
   for (let r = 0; r * 2 - off < n; r++) ml += '<span class="n">' + (no0 + r) + '.</span>' + cell(r * 2 - off) + cell(r * 2 + 1 - off);
-  const html = '<div class="row"><button class="btn" id="wback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><span class="grow wsd' + (sd ? ' ' + sd[1] : '') + '"><b>' + esc(sdt) + '</b>' + (tip ? '<small>' + tip + '</small>' : '') + '</span><span class="rushclock" style="font-size:13px">' + (W.peek != null ? 'LOOKING BACK' : bc ? '● LIVE −20s' : '● LIVE −1') + '</span></div>' +
-    (!bc && W.nm.top && W.nm.bot && (W.spec === 'own' || W.whoTries >= 3) ? '<div class="mut wwhy">' + (W.spec === 'own' ? 'This looks like your own game, so it stays one move behind.' : 'To play back 20 seconds behind with clocks, keep chess.com’s left sidebar (with your username) visible in the shared tab.') + '</div>' : '') +
+  const html = '<div class="row"><button class="btn" id="wback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><span class="grow wsd' + (sd ? ' ' + sd[1] : '') + '"><b>' + esc(sdt) + '</b>' + (tip ? '<small>' + tip + '</small>' : '') + '</span><span class="rushclock" id="wchip" style="font-size:13px' + (bc && W.peek == null ? ';cursor:pointer" role="button" tabindex="0" title="Tap to change the delay: 10, 20 or 30 seconds' : '') + '">' + (W.peek != null ? 'LOOKING BACK' : bc ? '● LIVE −' + WDELAY / 1000 + 's' : '● LIVE −1') + '</span></div>' +
+    (!bc && W.nm.top && W.nm.bot && (W.spec === 'own' || W.whoTries >= 3) ? '<div class="mut wwhy">' + (W.spec === 'own' ? 'This looks like your own game, so it stays one move behind.' : 'To play back a few seconds behind with clocks, keep chess.com’s left sidebar (with your username) visible in the shared tab.') + '</div>' : '') +
     (W.status && !n ? '<div class="pzwhy">' + esc(W.status) + '</div>' : '') +
     '<div class="card wml">' + (ml || '<span class="mut" style="grid-column:1/-1">Moves appear here.</span>') + '</div>' +
     '<div class="row wnav"><button class="btn grow" id="wfirst" aria-label="First move"' + (at <= 0 ? ' disabled' : '') + '>⏮</button><button class="btn grow" id="wprev" aria-label="Previous move"' + (at <= 0 ? ' disabled' : '') + '>◀</button><button class="btn grow" id="wnext" aria-label="Next move"' + (W.peek == null ? ' disabled' : '') + '>▶</button><button class="btn grow" id="wlive" aria-label="Back to live"' + (W.peek == null ? ' disabled' : '') + '>⏭</button></div>' +
     '<button class="btn go" id="wstop"' + (real ? '' : ' disabled') + '>Stop & review</button>';
   if (html === W.html) return; W.html = html; const keep = panel.querySelector('.wml') ? panel.querySelector('.wml').scrollTop : 0; panel.innerHTML = html;
   $('wback').onclick = () => { watchStop(false); go(WFROM); }; $('wstop').onclick = () => watchStop(true);
+  if (bc && W.peek == null) $('wchip').onclick = () => { WDELAY = WDELAY === 10000 ? 20000 : WDELAY === 20000 ? 30000 : 10000; try { localStorage.setItem('mistakeDrills.wdelay', WDELAY); } catch (e) {} W.shownN = -1; W.html = ''; wPaint(); toast('Delay: ' + WDELAY / 1000 + ' seconds', 'Tap the LIVE chip to change it.', true); };
   if ($('wlive')) { $('wlive').onclick = () => wStep(0); $('wprev').onclick = () => wStep(-1); $('wnext').onclick = () => wStep(1); $('wfirst').onclick = () => { W.peek = 0; if (L <= 0) W.peek = null; wPaint(); }; }
   panel.querySelectorAll('.wm').forEach(b => b.onclick = () => { const i = +b.dataset.i; W.peek = i === L ? null : i; wPaint(); });
   const box = panel.querySelector('.wml'); if (box) { const on = box.querySelector('.wm.on'); if (W.peek == null) box.scrollTop = box.scrollHeight; else { box.scrollTop = keep; if (on) on.scrollIntoView({ block: 'nearest' }); } }
@@ -3212,7 +3245,7 @@ function fx(k) {           // called for every sound cue, even when sound is off
 }
 
 fxInit();
-if (new URLSearchParams(location.search).get('t')) window.__bk = () => ({ BK, BDECK, PZ, G, PS }); window.__t = { view: () => view, ED: () => ED, AN: () => AN, editFen: () => editFen(), go, ANEV: () => ANEV, renderAnalyze: () => renderAnalyze(), ccHome, ccNotes, CC: () => CC, MYGAMES: () => MYGAMES, REVIEWS: () => REVIEWS }; window.__wl = () => WL; window.__ocr = { ocrWorker, ocrName, wCrops, wCropV, wWhoParse, wClockSecs, ocrDigits, wLastMover, wSame, wPlausible, wOdd }; window.__sc = { scDetect, scRead, scLearn, scLoad, scVideo, scSquares, get T() { return SCT; } }; window.__an = f => { AN = { start: f, moves: [], flip: false }; go('analyze'); };
+if (new URLSearchParams(location.search).get('t')) window.__bk = () => ({ BK, BDECK, PZ, G, PS }); window.__t = { view: () => view, ED: () => ED, AN: () => AN, editFen: () => editFen(), go, ANEV: () => ANEV, renderAnalyze: () => renderAnalyze(), ccHome, ccNotes, shareReview, importGame: (t, m) => importGame(t, m), RV: () => RV, GAMES: () => GAMES, openReview: g => openReview(g), CC: () => CC, MYGAMES: () => MYGAMES, REVIEWS: () => REVIEWS }; window.__wl = () => WL; window.__ocr = { ocrWorker, ocrName, wCrops, wCropV, wWhoParse, wClockSecs, ocrDigits, wLastMover, wSame, wPlausible, wOdd }; window.__sc = { scDetect, scRead, scLearn, scLoad, scVideo, scSquares, get T() { return SCT; } }; window.__an = f => { AN = { start: f, moves: [], flip: false }; go('analyze'); };
 go('drill');
 }
 </script>
