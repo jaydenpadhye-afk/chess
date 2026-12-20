@@ -457,6 +457,16 @@ html.light .gcard{border-bottom:1px solid var(--line);border-radius:0}
 
 .wgap{color:var(--mut);padding:2px 8px;font-weight:700}
 
+/* colour-and-number move ratings */
+.cb{min-width:20px;height:20px;font-size:11.5px;font-variant-numeric:tabular-nums}
+.wm i{min-width:20px;height:20px;border-radius:10px;font-size:11px;font-variant-numeric:tabular-nums}
+.qkey{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:2px 8px;font-size:12px;color:var(--mut);font-weight:700}
+.qkey i{height:8px;border-radius:99px;background:linear-gradient(90deg,#1c9a4e,#55b245,#9cc33a,#e2b92a,#ea932b,#e76a2c,#d5382b)}
+.qkey small{grid-column:1/-1;font-weight:500;font-size:11.5px;text-align:center}
+
+#ver{position:fixed;left:8px;bottom:6px;font-size:11px;font-weight:700;color:var(--mut);background:var(--s1);border:1px solid var(--line);border-radius:6px;padding:1px 6px;z-index:40;font-variant-numeric:tabular-nums;pointer-events:none}
+html.light .idea{background:#edf6ea;border:1px solid #cfe3c8;color:var(--ink)}
+
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -475,7 +485,7 @@ html.light .gcard{border-bottom:1px solid var(--line);border-radius:0}
   </section>
   <section class="panel" id="panel" aria-live="polite"></section>
 </main>
-<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 47</div>
+<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 48</div><div id="ver" title="chess.fun version">v48</div>
 <div id="ghost"></div>
 <script>
 function makeEngine(){
@@ -1192,9 +1202,10 @@ async function ccSync(max) {                                  // newest standard
 }
 async function ccReview(g, ms, alive, prog) {                 // rate every move of one game without opening it; false if interrupted
   buildGame(g); const n = g.fens.length;
-  for (let i = 0; i < n; i++) { if (!g.ev[i]) { const r = await Engine.analyse(g.fens[i], ms, null, { multipv: 2 }); if (!alive() || !r) return false; g.ev[i] = r; } if (prog) prog((i + 1) / n); }
+  for (let i = 0; i < n; i++) { if (!g.ev[i]) { const r = await Engine.analyse(g.fens[i], ms, null, { multipv: 8 }); if (!alive() || !r) return false; g.ev[i] = r; } if (prog) prog((i + 1) / n); }
+  g.rk = []; for (let i = 1; i < n; i++) g.rk[i - 1] = rankOf(g.ev[i - 1], g.ucis[i - 1]);
   for (let i = 1; i < n; i++) g.cls[i - 1] = rate(g.ev[i - 1], g.ev[i], g.ucis[i - 1], g.fens[i], i > 1 && isBad(g.cls[i - 2]), { fenBefore: g.fens[i - 1], prevTo: i > 1 ? g.ucis[i - 2].slice(2, 4) : null });
-  REVIEWS[g.id] = { n: g.ucis.length, cls: g.cls, ev: g.ev.map(e => [e.score, e.mate ?? null, e.pv[0] || null, e.second ? e.second.score : null]) }; try { localStorage.setItem('mistakeDrills.reviews2', JSON.stringify(REVIEWS)); } catch (e) {}
+  REVIEWS[g.id] = { n: g.ucis.length, cls: g.cls, rk: g.rk, ev: g.ev.map(e => [e.score, e.mate ?? null, e.pv[0] || null, e.second ? e.second.score : null]) }; try { localStorage.setItem('mistakeDrills.reviews2', JSON.stringify(REVIEWS)); } catch (e) {}
   autoDrills(g); return true;
 }
 function ccNotes() {                                          // plain findings from reviewed games, each with one thing to do about it
@@ -1269,7 +1280,7 @@ async function shareUnpack(t) { const u = b64u.dec(t.slice(1)); if (t[0] === 'j'
 async function shareReview(g) {
   buildGame(g); const done = g.ev.length === g.fens.length && g.ev.every(e => e && typeof e === 'object') && g.cls.length >= g.ucis.length - 0 && g.cls.slice(0, g.ucis.length).every(Boolean);
   const nm = g.names || [], o = { v: 1, w: nm[0] || 'White', b: nm[1] || 'Black', r: g.result || '*', d: g.date || '', m: g.me || '', s: g.sans.join(' ') };
-  if (done) { o.c = g.cls.slice(0, g.ucis.length).map(c => SHC[c] || '-').join(''); o.e = g.ev.map(e => [Math.round(e.score), e.mate ?? '', (e.pv && e.pv[0]) || '', e.second ? Math.round(e.second.score) : ''].join(',')).join(';'); }
+  if (done) { o.c = g.cls.slice(0, g.ucis.length).map(c => SHC[c] || '-').join(''); o.k = g.ucis.map((u, i) => { const r = (g.rk || [])[i]; return r == null ? '-' : r > 0 ? Math.min(9, r) : 'x'; }).join(''); o.e = g.ev.map(e => [Math.round(e.score), e.mate ?? '', (e.pv && e.pv[0]) || '', e.second ? Math.round(e.second.score) : ''].join(',')).join(';'); }
   const link = location.origin + location.pathname + '#r=' + await sharePack(o), title = o.w + ' vs ' + o.b + ' · game review';
   if (navigator.share && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) { try { await navigator.share({ title, url: link }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   let ok = false; try { await navigator.clipboard.writeText(link); ok = true; } catch (e) {}
@@ -1283,7 +1294,7 @@ async function shareOpen() {
   const id = 9e6 + Math.floor(Math.random() * 1e6), g = { id, title: 'Shared: ' + clean(o.w) + ' vs ' + clean(o.b), opp: clean(o.b), date: clean(o.d), result: ['1-0', '0-1', '1/2-1/2'].includes(o.r) ? o.r : '*', tc: 0, me: o.m === 'b' ? 'b' : o.m === 'w' ? 'w' : null, san: o.s.split(' ').filter(x => /^[A-Za-z0-9+#=x-]{2,8}$/.test(x)).join(' '), times: null, names: [clean(o.w), clean(o.b)], shared: true };
   buildGame(g); if (g.ucis.length < 2) return toast('That link is broken', 'The game inside it could not be read.', false);
   if (typeof o.c === 'string' && typeof o.e === 'string') { const ev = o.e.split(';').map(x => { const p = x.split(','); return { score: +p[0] || 0, mate: p[1] === '' || p[1] == null ? null : +p[1], pv: /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(p[2] || '') ? [p[2]] : [], depth: 0, second: p[3] === '' || p[3] == null ? null : { score: +p[3] || 0 } }; });
-    if (ev.length === g.fens.length && o.c.length >= g.ucis.length) { g.ev = ev; g.cls = [...o.c].slice(0, g.ucis.length).map(c => SHD[c] || null); REVIEWS[id] = { n: g.ucis.length, cls: g.cls.slice(), ev: ev.map(e => [e.score, e.mate, e.pv[0] || null, e.second ? e.second.score : null]) }; } }
+    if (ev.length === g.fens.length && o.c.length >= g.ucis.length) { g.ev = ev; g.cls = [...o.c].slice(0, g.ucis.length).map(c => SHD[c] || null); if (typeof o.k === 'string') g.rk = [...o.k].slice(0, g.ucis.length).map(c => c === '-' ? null : c === 'x' ? -8 : +c); REVIEWS[id] = { n: g.ucis.length, cls: g.cls.slice(), rk: g.rk, ev: ev.map(e => [e.score, e.mate, e.pv[0] || null, e.second ? e.second.score : null]) }; } }
   g.me = null; GAMES.push(g); openReview(g); RV.flip = o.m === 'b'; RV.note = 'Shared review: ' + g.names[0] + ' vs ' + g.names[1] + (g.result !== '*' ? ' (' + g.result + ')' : '') + '. It is not saved to your games.'; drawReview(true);
 }
 addEventListener('load', () => setTimeout(shareOpen, 300)); addEventListener('hashchange', shareOpen);
@@ -1438,7 +1449,7 @@ async function onDrillMove(uci, my) {
   const free = res && best && uci !== p.playedUci && loss < 150 && !res.mateMe && !C.freeUsed; if (free) { C.freeUsed = true; C.tries--; }
   C.tries++; if (C.tries >= 3) C.stage = Math.min(C.tries - 2, 4);
   if (C.stage >= 4) failGrade();
-  const to = SQI(uci.slice(2, 4)), cl = res && best ? lossClass(best.me, res.me, res.mateMe) : 'mistake', bdg = { sq: to, txt: CLS[cl][0], col: CLS[cl][1] };
+  const to = SQI(uci.slice(2, 4)), cl = res && best ? lossClass(best.me, res.me, res.mateMe) : 'mistake', bdg = bdgOf(cl, rankOf(C && C.ev, uci), to);
   const base = { last: [uci.slice(0, 2), uci.slice(2, 4)], marks: { [to]: 'bad' }, badge: bdg };
   setPos(f2, base); if (res) setBar(res.raw, turn2); $('turnline').textContent = '';
   const line = res ? res.pv.slice(0, 6) : []; RU.setFen(f2); const sans = RU.sanLine(line);
@@ -1467,7 +1478,7 @@ async function solved(uci, alt, my) {
   if (!C.graded) { C.graded = true; session.stat[how]++; grade(pid, how, C.repeat); if (how === 'first' && !C.repeat) session.firstRight++; if (how !== 'first' && !session.missed.includes(pid)) session.missed.push(pid); }
   session.seen[pid] = true;
   const f2 = after(p.fen, uci), to = SQI(uci.slice(2, 4)), arr0 = parseFen(p.fen);
-  setPos(f2, { last: [uci.slice(0, 2), uci.slice(2, 4)], marks: { [to]: 'good' }, badge: { sq: to, txt: CLS[alt ? 'excellent' : 'best'][0], col: CLS.best[1] }, anim: G.fen === f2 ? null : animOf(arr0, uci) });
+  setPos(f2, { last: [uci.slice(0, 2), uci.slice(2, 4)], marks: { [to]: 'good' }, badge: bdgOf(alt ? 'excellent' : 'best', alt ? rankOf(C && C.ev, uci) : 1, to), anim: G.fen === f2 ? null : animOf(arr0, uci) });
   $('turnline').textContent = '';
   const title = how === 'first' ? 'Correct, first try!' : how === 'clean' ? 'Got it on try ' + (C.tries + 1) + ', no hints.' : how === 'hint' ? 'Got it with ' + C.stage + ' hint' + (C.stage > 1 ? 's' : '') + '.' : 'That’s the move.';
   const nextTxt = how === 'shown' ? 'Comes back later this session.' : 'Next look: ' + whenText(pid) + '.';
@@ -1635,12 +1646,13 @@ function renderAnalyze() {
   const keyOf = i => fens[i].split(' ').slice(0, 4).join(' '), NEG = { inaccuracy: 1, mistake: 1, blunder: 1, miss: 1 }, solid = r => r && (r.v || r.over || r.depth >= 16 || r.mate != null);
   const rawAt = i => { const a = evAt(i), b = evAt(i + 1); return a && b ? rate(a, b, AN.moves[i], fens[i + 1], false, { fenBefore: fens[i], prevTo: i ? AN.moves[i - 1].slice(2, 4) : null }) : null; };
   // a move is only called an inaccuracy, mistake or blunder once the positions before and after it have both had a proper look: a quick first glance can be badly off, and the label has to agree with the bar
+  const rkAt = i => rankOf(evAt(i), AN.moves[i]);
   const clsAt = i => { const c = rawAt(i); return c && NEG[c] && !(solid(evAt(i)) && solid(evAt(i + 1))) ? null : c; };
   // the loaded opening: does the game so far still follow it?
   const op = AN.open, onBook = op && AN.moves.slice(0, k).every((u, i) => u === op.ucis[i]), bookU = onBook ? op.ucis[k] : null;
   const lc = k ? clsAt(k - 1) : null;
   setPos(f, { flip: AN.flip, last: lastU ? [lastU.slice(0, 2), lastU.slice(2, 4)] : [], anim: AN.justMoved && k ? animOf(parseFen(fens[k - 1]), lastU) : null,
-    badge: lc ? { sq: SQI(lastU.slice(2, 4)), txt: CLS[lc][0], col: CLS[lc][1] } : null, arrows: bookU ? [[bookU, 'g']] : [] });
+    badge: lc ? bdgOf(lc, rkAt(k - 1), SQI(lastU.slice(2, 4))) : null, arrows: bookU ? [[bookU, 'g']] : [] });
   AN.justMoved = false; G.interactive = true;
   $('turnline').textContent = (turn === 'w' ? 'White' : 'Black') + ' to move';
   RU.setFen(AN.start); const hist = RU.sanLine(AN.moves), over = !Object.keys(G.legal).length;
@@ -1653,7 +1665,7 @@ function renderAnalyze() {
     for (; i < hist.length; i++) {
       const white = (st === 'w') === (i % 2 === 0), num = mv0 + Math.floor((i + (st === 'b' ? 1 : 0)) / 2);
       if (white) ml += '<span class="n">' + num + '.</span>';
-      { const c0 = clsAt(i); ml += '<button data-k="' + (i + 1) + '" data-c="' + (c0 || '') + '" class="' + (k === i + 1 ? 'on' : '') + '">' + figSan(hist[i], white) + cbadge(c0) + '</button>'; }
+      { const c0 = clsAt(i), r0 = rkAt(i); ml += '<button data-k="' + (i + 1) + '" data-c="' + (c0 ? c0 + rankTxt(r0) : '') + '" class="' + (k === i + 1 ? 'on' : '') + '">' + figSan(hist[i], white) + cbadge(c0, r0) + '</button>'; }
     }
     ml += '</div>';
   }
@@ -1664,7 +1676,7 @@ function renderAnalyze() {
     (op ? '<div class="mut">' + (onBook ? (bookU ? 'Green arrow: the book move for ' + (turn === 'w' ? 'White' : 'Black') + '.' : 'End of this line.') : 'You left this line. Take back to return to it.') + '</div>' : '') + '</div>' +
     (name ? '<div style="font-weight:800">' + esc(name) + '</div>' : '') +
     '<div class="card"><div class="evalline"><span class="evalnum" id="ev">' + (over ? '' : '…') + '</span><span class="mut" id="evw">' + (over ? (RU.setFen(f), RU.inCheck() ? 'Checkmate.' : 'Stalemate.') : '<span class="spin"></span> thinking') + '</span></div>' +
-    '<div style="margin-top:6px" id="lcl"' + (lc ? '' : ' hidden') + '>' + (lc ? '<b class="mv">' + esc(hist[k - 1]) + '</b> ' + cbadge(lc) + ' ' + CLS[lc][2] : '') + '</div>' +
+    '<div style="margin-top:6px" id="lcl"' + (lc ? '' : ' hidden') + '>' + (lc ? '<b class="mv">' + esc(hist[k - 1]) + '</b> ' + cbadge(lc, rkAt(k - 1)) + ' ' + CLS[lc][2] : '') + '</div>' +
     '<div class="mut" style="margin-top:6px" id="bestl"></div><div class="line" id="pvl" style="margin-top:6px"></div></div>' +
     '<div class="row"><button class="btn" id="aprev"' + (k ? '' : ' disabled') + '>◀</button><button class="btn" id="anext"' + (k < AN.moves.length ? '' : ' disabled') + '>▶</button>' +
     (bookU ? '<button class="btn go" id="abook">Book move</button>' : '') + '<button class="btn" id="abest" disabled>Best move</button><button class="btn" id="aflip">Flip</button></div>' +
@@ -1699,9 +1711,9 @@ function renderAnalyze() {
   const key = f.split(' ').slice(0, 4).join(' ');
   const keep = (kk, r) => { const o = ANEV.get(kk); if (!o || r.depth >= o.depth || (r.v && !o.v)) { if (o && o.v) r.v = 1; ANEV.set(kk, r); } };
   // redraw one move's rating (list, the line under the evaluation, and the symbol on the board) from the latest evaluations
-  const paint = i => { if (i < 0 || i >= AN.moves.length) return; const c = clsAt(i), b = panel.querySelector('.mlist [data-k="' + (i + 1) + '"]'); if (b) setCb(b, c);
-    if (i === k - 1) { const l = $('lcl'); if (l) { l.hidden = !c; l.innerHTML = c ? '<b class="mv">' + esc(hist[k - 1]) + '</b> ' + cbadge(c) + ' ' + CLS[c][2] : ''; }
-      const nb = c ? { sq: SQI(lastU.slice(2, 4)), txt: CLS[c][0], col: CLS[c][1] } : null; if ((G.badge && G.badge.txt) !== (nb && nb.txt)) { G.badge = nb; if (dragFrom === null) draw(); } } };
+  const paint = i => { if (i < 0 || i >= AN.moves.length) return; const c = clsAt(i), b = panel.querySelector('.mlist [data-k="' + (i + 1) + '"]'); if (b) setCb(b, c, rkAt(i));
+    if (i === k - 1) { const l = $('lcl'); if (l) { l.hidden = !c; l.innerHTML = c ? '<b class="mv">' + esc(hist[k - 1]) + '</b> ' + cbadge(c, rkAt(i)) + ' ' + CLS[c][2] : ''; }
+      const nb = c ? bdgOf(c, rkAt(i), SQI(lastU.slice(2, 4))) : null; if ((G.badge && G.badge.txt + G.badge.col) !== (nb && nb.txt + nb.col)) { G.badge = nb; if (dragFrom === null) draw(); } } };
   if (over) { RU.setFen(f); const chk = RU.inCheck(); setBar(chk ? { score: -MATE, mate: 0 } : { score: 0, mate: null }, turn); ANEV.set(key, { score: chk ? -MATE : 0, mate: chk ? 0 : null, pv: [], depth: 99, v: 1 }); paint(k - 1); }
   let bestU = null;
   const show = (r, fin) => {
@@ -1746,8 +1758,17 @@ const CLS = {
   good: ['✓', '#77915f', 'Good', 'a good move'], inaccuracy: ['?!', '#e6b422', 'Inaccuracy', 'an inaccuracy'], mistake: ['?', '#f08a3c', 'Mistake', 'a mistake'],
   miss: ['✕', '#ee6b5e', 'Miss', 'a missed chance'], blunder: ['??', '#e0392b', 'Blunder', 'a blunder']
 };
-const setCb = (b, c) => { if ((b.dataset.c || '') === (c || '')) return; const o = b.querySelector('.cb'); if (o) o.remove(); if (c) b.insertAdjacentHTML('beforeend', cbadge(c)); b.dataset.c = c || ''; };
-const cbadge = c => c ? '<span class="cb" style="background:' + CLS[c][1] + '">' + CLS[c][0] + '</span>' : '';
+const setCb = (b, c, r) => { const key = (c || '') + (c ? rankTxt(r) : ''); if ((b.dataset.c || '') === key) return; const o = b.querySelector('.cb'); if (o) o.remove(); if (c) b.insertAdjacentHTML('beforeend', cbadge(c, r)); b.dataset.c = key; };
+/* Move ratings are shown as a colour and a number. The colour runs from green (good) to red (bad). The number is where the engine ranked the move: 1 = its first choice. */
+const QCOL = { brilliant: '#1c9a4e', great: '#1c9a4e', best: '#1c9a4e', excellent: '#55b245', book: '#55b245', good: '#9cc33a', inaccuracy: '#e2b92a', miss: '#ea932b', mistake: '#e76a2c', blunder: '#d5382b' };
+for (const k in QCOL) if (CLS[k]) CLS[k][1] = QCOL[k];
+function rankOf(ev, uci) {                        // 1 = the engine's first choice; -n = not among its top n; null = not known
+  if (!ev || typeof ev !== 'object' || !uci) return null; if (ev.pv && ev.pv[0] === uci) return 1;
+  if (ev.multi) { let n = 0; for (const k in ev.multi) { n = Math.max(n, +k); if (ev.multi[k].pv && ev.multi[k].pv[0] === uci) return +k; } return n >= 2 ? -n : null; } return null; }
+const rankTxt = r => r == null ? '' : r > 0 ? String(r) : Math.min(10, 1 - r) + '+';
+const bdgOf = (c, r, sq) => ({ sq, txt: rankTxt(r) || '·', col: CLS[c][1] });
+const cbadge = (c, r) => c ? '<span class="cb" style="background:' + CLS[c][1] + '">' + rankTxt(r) + '</span>' : '';
+const qkey = () => '<div class="qkey" title="The colour shows how good the move was. The number is where the engine ranked it: 1 is its first choice."><span>Good</span><i></i><span>Bad</span><small>number = the engine’s rank for the move</small></div>';
 // pre: engine result before the move (mover to play). post: result after it (opponent to play).
 const PV = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 function isSac(fenBefore, uci, fenAfter) {       // does this move leave a piece to be taken for less?
@@ -1796,7 +1817,7 @@ function buildGame(g) {
     g.ucis.push(m.uci); g.sans.push(m.san); g.fens.push(after(f, m.uci));
   }
   g.ev = []; g.cls = [];
-  if (cached && cached.n === g.ucis.length && cached.ev.length === g.fens.length) { g.ev = cached.ev.map(e => ({ score: e[0], mate: e[1], pv: e[2] ? [e[2]] : [], depth: 0, second: e[3] == null ? null : { score: e[3] } })); g.cls = cached.cls.slice(); }
+  if (cached && cached.n === g.ucis.length && cached.ev.length === g.fens.length) { g.ev = cached.ev.map(e => ({ score: e[0], mate: e[1], pv: e[2] ? [e[2]] : [], depth: 0, second: e[3] == null ? null : { score: e[3] } })); g.cls = cached.cls.slice(); g.rk = cached.rk ? cached.rk.slice() : g.ucis.map((u, i) => cached.ev[i][2] === u ? 1 : null); }
   return g;
 }
 let REVIEWS = {}; try { REVIEWS = JSON.parse(localStorage.getItem('mistakeDrills.reviews2') || '{}') || {}; } catch (e) {}
@@ -1879,11 +1900,11 @@ async function openReview(g) {
   const my = ++token; Engine.cancelAll(); drawReview();
   if (g.pre) { g.pre.forEach((e, i) => { if (e && (e.depth >= 12 || e.mate != null) && !g.ev[i]) g.ev[i] = e; }); g.pre = null; }
   const todo = []; for (let i = 0; i < g.fens.length; i++) if (!g.ev[i]) todo.push(i);
-  const rateAt = i => { if (i > 0 && g.ev[i] && g.ev[i - 1]) g.cls[i - 1] = rate(g.ev[i - 1], g.ev[i], g.ucis[i - 1], g.fens[i], i > 1 && isBad(g.cls[i - 2]), { fenBefore: g.fens[i - 1], prevTo: i > 1 ? g.ucis[i - 2].slice(2, 4) : null }); };
+  g.rk = g.rk || []; const rateAt = i => { if (i > 0 && g.ev[i] && g.ev[i - 1]) { const r = rankOf(g.ev[i - 1], g.ucis[i - 1]); if (r != null || g.rk[i - 1] == null) g.rk[i - 1] = r; } if (i > 0 && g.ev[i] && g.ev[i - 1]) g.cls[i - 1] = rate(g.ev[i - 1], g.ev[i], g.ucis[i - 1], g.fens[i], i > 1 && isBad(g.cls[i - 2]), { fenBefore: g.fens[i - 1], prevTo: i > 1 ? g.ucis[i - 2].slice(2, 4) : null }); };
   for (let i = 1; i < g.fens.length; i++) if (!g.cls[i - 1]) rateAt(i);          // ratings already worked out (a saved or shared review) are kept as they are
   if (view === 'review') drawReview(true);
   for (const i of todo) {
-    const r = await Engine.analyse(g.fens[i], T, null, { multipv: 2 }); if (my !== token) return;
+    const r = await Engine.analyse(g.fens[i], T, null, { multipv: 8 }); if (my !== token) return;
     g.ev[i] = r; rateAt(i); rateAt(i + 1);
     if (view === 'review') drawReview(true);
   }
@@ -1892,20 +1913,20 @@ async function openReview(g) {
     if (i > 0) g.cls[i - 1] = rate(g.ev[i - 1], r, g.ucis[i - 1], g.fens[i], i > 1 && isBad(g.cls[i - 2]), { fenBefore: g.fens[i - 1], prevTo: i > 1 ? g.ucis[i - 2].slice(2, 4) : null });
     if (view === 'review') drawReview(true);
   }
-  REVIEWS[g.id] = { n: g.ucis.length, cls: g.cls, ev: g.ev.map(e => [e.score, e.mate ?? null, e.pv[0] || null, e.second ? e.second.score : null]) }; if (g.shared) return; try { localStorage.setItem('mistakeDrills.reviews2', JSON.stringify(Object.fromEntries(Object.entries(REVIEWS).filter(x => +x[0] < 9e6)))); } catch (e) {}
+  REVIEWS[g.id] = { n: g.ucis.length, cls: g.cls, rk: g.rk, ev: g.ev.map(e => [e.score, e.mate ?? null, e.pv[0] || null, e.second ? e.second.score : null]) }; if (g.shared) return; try { localStorage.setItem('mistakeDrills.reviews2', JSON.stringify(Object.fromEntries(Object.entries(REVIEWS).filter(x => +x[0] < 9e6)))); } catch (e) {}
   const added = autoDrills(g); if (added && view === 'review') { RV.note = added + ' of your mistakes from this game ' + (added === 1 ? 'was' : 'were') + ' added to your drills.'; drawReview(true); }
 }
 function drawReview(keepScroll) {
   const g = RV.g, k = RV.k, n = g.ucis.length, nev = g.ev.filter(Boolean).length, done = nev >= g.fens.length;
   const u = k > 0 ? g.ucis[k - 1] : null, c = k > 0 ? g.cls[k - 1] : null;
   const arrows = c && !['book', 'best', 'great', 'brilliant'].includes(c) && g.ev[k - 1] && g.ev[k - 1].pv[0] ? [[g.ev[k - 1].pv[0], 'g']] : [];
-  if (!keepScroll || G.fen !== g.fens[k] || true) setPos(g.fens[k], { flip: RV.flip, last: u ? [u.slice(0, 2), u.slice(2, 4)] : [], badge: c ? { sq: SQI(u.slice(2, 4)), txt: CLS[c][0], col: CLS[c][1] } : null, arrows, anim: RV.anim && u ? animOf(parseFen(g.fens[k - 1]), u) : null });
+  if (!keepScroll || G.fen !== g.fens[k] || true) setPos(g.fens[k], { flip: RV.flip, last: u ? [u.slice(0, 2), u.slice(2, 4)] : [], badge: c ? bdgOf(c, (g.rk || [])[k - 1], SQI(u.slice(2, 4))) : null, arrows, anim: RV.anim && u ? animOf(parseFen(g.fens[k - 1]), u) : null });
   RV.anim = false; G.interactive = false;
   setBar(g.ev[k] || null, g.fens[k].split(' ')[1]); $('turnline').textContent = '';
   let info = 'Starting position.';
   if (k > 0) {
     const num = Math.ceil(k / 2) + (k % 2 ? '. ' : '… ');
-    info = '<b class="mv">' + num + esc(g.sans[k - 1]) + '</b> ' + (c ? cbadge(c) + ' was ' + CLS[c][3] + '.' : '<span class="spin"></span>');
+    info = '<b class="mv">' + num + esc(g.sans[k - 1]) + '</b> ' + (c ? cbadge(c, (g.rk || [])[k - 1]) + ' was ' + CLS[c][3] + ((g.rk || [])[k - 1] > 0 ? ' (the engine’s choice number ' + g.rk[k - 1] + ')' : '') + '.' : '<span class="spin"></span>');
     if (c && arrows.length && g.ev[k - 1].pv[0] !== u) info += ' Best was <b class="mv">' + esc(sanAt(g.fens[k - 1], g.ev[k - 1].pv[0])) + '</b> (green arrow).';
     if (g.times && g.times[k - 1] != null) info += ' <span class="mut">Took ' + g.times[k - 1] + 's.</span>';
   }
@@ -1915,12 +1936,12 @@ function drawReview(keepScroll) {
     sum = '<div class="card sum"><span class="mut">Move ratings</span><b>White</b><b>Black</b>' + Object.keys(CLS).filter(x => cnt.w[x] || cnt.b[x]).map(x => '<span>' + cbadge(x) + ' ' + CLS[x][2] + '</span><b>' + (cnt.w[x] || 0) + '</b><b>' + (cnt.b[x] || 0) + '</b>').join('') + '</div>';
   } else sum = '<div><div class="mut" style="margin-bottom:4px"><span class="spin"></span> Engine is rating the moves (2 seconds each)… ' + Math.max(0, nev - 1) + ' of ' + n + '</div><div class="prog"><i style="width:' + (100 * nev / g.fens.length) + '%"></i></div></div>';
   let ml = '<div class="mlist">';
-  for (let i = 0; i < n; i += 2) { ml += '<span class="n">' + (i / 2 + 1) + '.</span>'; for (const j of [i, i + 1]) ml += j < n ? '<button data-k="' + (j + 1) + '" class="' + (k === j + 1 ? 'on' : '') + '">' + esc(g.sans[j]) + cbadge(g.cls[j]) + '</button>' : '<span></span>'; }
+  for (let i = 0; i < n; i += 2) { ml += '<span class="n">' + (i / 2 + 1) + '.</span>'; for (const j of [i, i + 1]) ml += j < n ? '<button data-k="' + (j + 1) + '" class="' + (k === j + 1 ? 'on' : '') + '">' + esc(g.sans[j]) + cbadge(g.cls[j], (g.rk || [])[j]) + '</button>' : '<span></span>'; }
   ml += '</div>';
   const mover = g.me ? (g.me === 'w' ? 'White' : 'Black') : k > 0 ? (k % 2 ? 'White' : 'Black') : 'White';
   panel.innerHTML = '<div class="row"><button class="btn ghost" id="gback">‹ Games</button><span class="grow"></span><button class="btn ghost" id="gshare">Share</button><button class="btn ghost" id="gflip">Flip board</button></div>' + (RV.link ? '<div class="card" style="display:grid;gap:6px"><div class="mut">Copy this link and send it. The whole review is inside the link.</div><input class="fen" id="glink" readonly value="' + esc(RV.link) + '"></div>' : '') +
     '<div><h2>' + esc(g.title) + ' <span class="mut">' + esc(g.result) + '</span></h2>' + (g.opening || g.me ? '<div class="mut">' + esc(g.opening || '') + (g.me ? (g.opening ? ' · ' : '') + 'You were ' + (g.me === 'w' ? 'White' : 'Black') : '') + '</div>' : '') + '</div>' +
-    '<div class="card">' + info + '</div>' + (RV.note ? '<div class="idea">' + esc(RV.note) + '</div>' : '') +
+    '<div class="card">' + info + '</div>' + qkey() + (RV.note ? '<div class="idea">' + esc(RV.note) + '</div>' : '') +
     '<div class="row"><button class="btn" id="gprev"' + (k ? '' : ' disabled') + '>◀</button><button class="btn" id="gnext"' + (k < n ? '' : ' disabled') + '>▶</button><button class="btn go grow" id="gplay">▶ Play on as ' + mover + (k > 0 ? (g.me && (k % 2 ? 'w' : 'b') !== g.me ? ' from your move before this' : ' from before this move') : '') + '</button></div>' +
     sum + ml;
   $('gback').onclick = () => { token++; Engine.cancelAll(); renderGames(); };
@@ -2032,7 +2053,7 @@ function renderPlay(animate) {
     { const live = r => { if (!r || my !== token) return; PL.preLive = r; (PL.evs = PL.evs || [])[n] = r; if (!bar) return; PL.bar = { r, turn }; setBar(r, turn);
       const o = PL.oppPend; if (coach && o && o.n === n && (r.depth >= 12 || r.mate != null)) { PL.oppPend = null;
         const c = o.pre ? rate(o.pre, r, o.u, f, false, { fenBefore: o.fen, prevTo: o.prevTo }) : inBook(f) ? 'book' : null; if (!c) return;
-        PL.obadge = { n, sq: SQI(o.u.slice(2, 4)), txt: CLS[c][0], col: CLS[c][1] }; PL.onote = 'Coach played <b class="mv">' + esc(o.san) + '</b> ' + cbadge(c) + ' ' + CLS[c][2] + '.';
+        PL.obadge = Object.assign({ n }, bdgOf(c, rankOf(o.pre, o.u), SQI(o.u.slice(2, 4)))); PL.onote = 'Coach played <b class="mv">' + esc(o.san) + '</b> ' + cbadge(c, rankOf(o.pre, o.u)) + ' ' + CLS[c][2] + '.';
         G.badge = [].concat(G.badge || []).filter(x => x !== PL.obadge).concat(PL.obadge); if (dragFrom === null) draw();
         const pn = $('pnote'), on = $('onote'); if (pn && on) { pn.style.display = ''; on.innerHTML = PL.onote; } } }; Engine.analyse(f, LONG, live, { multipv: 5 }).then(live); }
     let t0 = performance.now(); clockInt = setInterval(() => { const t = performance.now(); PL.me -= (t - t0) / 1000; t0 = t; const e = $('ck-m'); if (e) e.textContent = fmtClock(PL.me); if (PL.me <= 0) { PL.me = 0; PL.over = 'You ran out of time.'; G.interactive = false; renderPlay(); } }, 100);
@@ -2057,10 +2078,10 @@ async function playerMove(uci, f, my) {
   const c = rate(p0, post, uci, f2, false, { fenBefore: f, prevTo: idx > 0 ? PL.moves[idx - 1].slice(2, 4) : null }) || 'good';
   botAdj(BOTD[c] || 0); PL.bar = { r: post, turn: turn2 }; if (post.depth >= 10) (PL.evs = PL.evs || [])[idx + 1] = post;
   if (PL.mode === 'coach') {
-    PL.badge = { n: idx + 1, sq: SQI(uci.slice(2, 4)), txt: CLS[c][0], col: CLS[c][1] };
+    PL.badge = Object.assign({ n: idx + 1 }, bdgOf(c, rankOf(p0, uci), SQI(uci.slice(2, 4))));
     PL.bestArrow = p0 && p0.pv[0] && p0.pv[0] !== uci && !['best', 'book', 'great', 'brilliant'].includes(c) ? { n: idx + 1, u: p0.pv[0] } : null;
     const bad = ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(c), loss = p0 && post ? p0.score + post.score : 0;
-    PL.note = '<b class="mv">' + esc(san) + '</b> ' + cbadge(c) + ' ' + (bad ? esc(explain(f2, post.pv, loss, post.mate > 0 ? post.mate : null)) + '. ' + whyText(f2, post.pv).replace('Your opponent plays', 'It allows') + '' : CLS[c][2] + '.') +
+    PL.note = '<b class="mv">' + esc(san) + '</b> ' + cbadge(c, rankOf(p0, uci)) + ' ' + (bad ? esc(explain(f2, post.pv, loss, post.mate > 0 ? post.mate : null)) + '. ' + whyText(f2, post.pv).replace('Your opponent plays', 'It allows') + '' : CLS[c][2] + '.') +
       (bookMoves.length && !bookMoves.includes(uci) ? ' <span style="color:#d9b88f">That leaves the opening book. Book move' + (bookMoves.length > 1 ? 's' : '') + ' here: <b class="mv">' + esc(bookMoves.slice(0, 3).map(u => legalNow[u]).join(', ')) + '</b>.</span>' : '');
   }
   PL.busy = false; renderPlay(!L || true);
@@ -2423,9 +2444,9 @@ function tryTurn(note) {
     const L = fromMulti(p0, uci); let post = L ? { score: -L.score, mate: L.mate != null ? -L.mate : null, pv: L.pv.slice(1), depth: L.depth } : null;
     if (!post) post = await Engine.analyse(f2, T); if (my !== token || !post) return;
     const c = p0 ? (rate(p0, post, uci, f2, false, { fenBefore: f }) || 'good') : 'good', loss = p0 ? p0.score + post.score : 0;
-    setPos(f2, { flip: G.flip, last: [uci.slice(0, 2), uci.slice(2, 4)], badge: { sq: to, txt: CLS[c][0], col: CLS[c][1] } }); setBar(post, f2.split(' ')[1]);
+    setPos(f2, { flip: G.flip, last: [uci.slice(0, 2), uci.slice(2, 4)], badge: bdgOf(c, rankOf(p0, uci), to) }); setBar(post, f2.split(' ')[1]);
     const bad = ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(c), bookAlt = p0 && p0.pv[0] && inBook(after(f, p0.pv[0]));
-    const msg = '<span class="mv">' + esc(san) + '</span> ' + cbadge(c) + ' ' + (bad ? esc(explain(f2, post.pv, loss, post.mate > 0 ? post.mate : null)) + '.' : CLS[c][2] + (c === 'book' ? ': this is book too.' : '. It holds up fine.'));
+    const msg = '<span class="mv">' + esc(san) + '</span> ' + cbadge(c, rankOf(p0, uci)) + ' ' + (bad ? esc(explain(f2, post.pv, loss, post.mate > 0 ? post.mate : null)) + '.' : CLS[c][2] + (c === 'book' ? ': this is book too.' : '. It holds up fine.'));
     const reply = post.pv[0];
     tryPanel(msg, bad ? 'bad' : 'ok', bad ? '<div>' + whyText(f2, post.pv) + '</div>' : '');
     if (!reply) return;
@@ -2549,7 +2570,7 @@ async function bookDeviate(my) {          // the opponent leaves the book with a
     if (me === null) { const x = await Engine.analyse(f2, 1200); if (my !== token) return; me = x ? -x.score : -999; pv = x ? x.pv : []; }
     const loss = p0 ? p0.score - me : 0, ok = uci === (p0 && p0.pv[0]) || loss <= 40, bestSan = p0 && p0.pv[0] ? sanAt(f0, p0.pv[0]) : '';
     const c = ok ? (uci === p0.pv[0] ? 'best' : 'excellent') : lossClass(p0.score, me, null);
-    setPos(f2, { flip: BK.side === 'b', last: [uci.slice(0, 2), uci.slice(2, 4)], marks: { [to]: ok ? 'good' : 'bad' }, badge: { sq: to, txt: CLS[c][0], col: CLS[c][1] }, arrows: ok || !p0 ? [] : [[p0.pv[0], 'g']] });
+    setPos(f2, { flip: BK.side === 'b', last: [uci.slice(0, 2), uci.slice(2, 4)], marks: { [to]: ok ? 'good' : 'bad' }, badge: bdgOf(c, rankOf(p0, uci), to), arrows: ok || !p0 ? [] : [[p0.pv[0], 'g']] });
     if (ok && !BK.shown) BK.found++;
     const adv = p0 ? winp(p0.score) : 50;
     bkPanel(ok ? '<span class="mv">' + esc(san) + '</span> punishes it.' + (adv >= 60 ? ' You’re clearly better now.' : ' You keep a small edge.') : '<span class="mv">' + esc(san) + '</span> ' + esc(explain(f2, pv, loss, null)) + '. Best was <span class="mv">' + esc(bestSan) + '</span>.', ok ? 'ok' : 'bad',
@@ -2766,7 +2787,7 @@ function watchHome(note, from) {
   if (from) WFROM = from; view = 'watchhome'; token++; Engine.cancelAll(); G.interactive = false; showBoard(false); scrollTo(0, 0);
   panel.innerHTML = '<div class="row"><button class="btn" id="wback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>Watch a game live</b></div>' +
     '<div class="mut">Open your friend’s game on chess.com in another tab, then share that tab here. chess.fun follows the board and shows who’s winning and how good each move was. It works with Lichess and other chess sites too.</div>' +
-    '<div class="card" style="display:grid;gap:6px"><h3>How it plays back</h3><div class="mut">• <b>Someone else’s game:</b> it plays back <b>10 seconds behind</b> (tap the LIVE chip for 20 or 30), like a TV broadcast, with running clocks. For this, keep chess.com’s left sidebar (with your username) visible in the shared tab, so chess.fun can see you are not one of the players.<br>• <b>Your own game, or when it can’t tell:</b> it stays <b>one move behind</b>, with no clocks.<br>• “What was best” for a move unlocks one move after it appears. The full review unlocks when you stop watching.</div></div>' +
+    '<div class="card" style="display:grid;gap:6px"><h3>How it plays back</h3><div class="mut">• <b>Someone else’s game:</b> it plays back <b>5 seconds behind</b> (tap the LIVE chip for 10, 20 or 30), like a TV broadcast, with running clocks. For this, keep chess.com’s left sidebar (with your username) visible in the shared tab, so chess.fun can see you are not one of the players.<br>• <b>Your own game, or when it can’t tell:</b> it stays <b>one move behind</b>, with no clocks.<br>• “What was best” for a move unlocks one move after it appears. The full review unlocks when you stop watching.</div></div>' +
     (watchOK() ? '<button class="btn go big" id="wgo">Choose a tab or window to watch</button>' : '<div class="pzwhy">This needs a computer browser (Chrome, Edge or Firefox). Phones and tablets don’t allow websites to see the screen. On a phone, use Scan a screenshot.</div>') +
     (note ? '<div class="pzwhy">' + esc(note) + '</div>' : '');
   $('wback').onclick = () => go(WFROM); if ($('wgo')) $('wgo').onclick = watchStart;
@@ -2915,7 +2936,7 @@ function wSide(W, i) {                                   // a plain verdict inst
 
 /* how many moves are on show. Watching someone else's game (checked from the shared screen): everything plays back 20 seconds late, like a TV broadcast.
    Otherwise: one move behind the real game. */
-let WDELAY = 10000; try { const v = +localStorage.getItem('mistakeDrills.wdelay'); if ([10000, 20000, 30000].includes(v)) WDELAY = v; } catch (e) {}      // 10 seconds is the shortest: a move's rating needs the engine to look at the positions before and after it, and the clocks have to line up with the board
+let WDELAY = 5000; try { const v = +localStorage.getItem('mistakeDrills.wdelay2'); if ([5000, 10000, 20000, 30000].includes(v)) WDELAY = v; } catch (e) {}      // how far behind the playback runs when watching someone else's game
 function wShown(W) { const real = W.ucis.length; if (W.spec !== 'yes') return W.over ? real : Math.max(0, real - 1); const T = performance.now() - WDELAY; let n = 0; while (n < real && W.plyT[n] <= T) n++; return n; }
 function wThumb(W) {                                     // a tiny copy of the board picture, used only to tell "still" from "moving"
   if (!W.tc) { W.tc = document.createElement('canvas'); W.tc.width = W.tc.height = 64; } const b = W.box, x = W.tc.getContext('2d', { willReadFrequently: true });
@@ -3044,7 +3065,7 @@ function wPaint(statusOnly) {
   // the whole view runs one move behind the real game: n moves are shown, so every move on screen already has its rating and the bar, names and clocks match the board shown
   const rated = i => i <= L && W.cls[i], bestOK = i => (over || i <= L - 1) && W.ucis[i] && typeof W.ev[i] === 'object' && W.ev[i].pv && W.ev[i].pv[0];   // "what was best" for a move: one shown move later
   if (W.peek != null && (W.peek > L || W.peek < 0)) W.peek = null;
-  const bdg = i => { const c = i >= 0 && rated(i) ? W.cls[i] : null; return c ? { sq: SQI(W.ucis[i].slice(2, 4)), txt: CLS[c][0], col: CLS[c][1] } : null; };
+  const bdg = i => { const c = i >= 0 && rated(i) ? W.cls[i] : null; const r = c ? wRank(W, i) : null; return c ? { sq: SQI(W.ucis[i].slice(2, 4)), txt: r ? String(r) : r === 0 ? '10+' : '·', col: CLS[c][1] } : null; };
   const at = W.peek != null ? W.peek : L, pos = at + 1;        // move being looked at, and the position after it
   wNames(); if (!W.nameBusy && (!W.nm.top || !W.nm.bot) && W.box && (W.nameTries === 0 || (W.ucis.length >= W.nameTries * 3 && W.nameTries < 6))) wReadNames();
   if (!W.spec && W.nm.top && W.nm.bot && !W.whoBusy && (W.whoTries === 0 || W.ucis.length >= W.whoTries * 2)) wWho();
@@ -3056,18 +3077,18 @@ function wPaint(statusOnly) {
   const sdt = (over && W.peek == null ? 'Game over · ' : '') + (real && sd ? sd[0] : ''), tip = W.peek != null && bestOK(at) && W.ev[at].pv[0] !== W.ucis[at] ? 'Green arrow: what was best' : '';
   $('turnline').textContent = '';
   const first = W.fens.length ? W.fens[0].split(' ')[1] : 'w', off = first === 'b' ? 1 : 0, no0 = +(W.fens[0] || '').split(' ')[5] || 1; let ml = '';
-  const rk = i => { const c = W.cls[i]; if (!c || c === 'book') return ''; const r = wRank(W, i); return r ? '<small>#' + r + '</small>' : r === 0 ? '<small>#10+</small>' : ''; };
-  const cell = i => i < 0 || i >= n ? '<span></span>' : (() => { const c = rated(i) ? W.cls[i] : null; if (!W.ucis[i]) return '<span class="wgap" title="Moves that were not seen">…</span>'; return '<button class="wm' + (at === i ? ' on' : '') + '" data-i="' + i + '">' + esc(W.sans[i]) + (c ? '<i style="background:' + CLS[c][1] + '" title="' + CLS[c][2] + '">' + (c === 'book' ? '≡' : CLS[c][0]) + '</i>' + rk(i) : '<i class="pend">…</i>') + '</button>'; })();
+  const rk = i => { const r = wRank(W, i); return r ? String(r) : r === 0 ? '10+' : ''; };
+  const cell = i => i < 0 || i >= n ? '<span></span>' : (() => { const c = rated(i) ? W.cls[i] : null; if (!W.ucis[i]) return '<span class="wgap" title="Moves that were not seen">…</span>'; return '<button class="wm' + (at === i ? ' on' : '') + '" data-i="' + i + '">' + esc(W.sans[i]) + (c ? '<i style="background:' + CLS[c][1] + '" title="' + CLS[c][2] + '">' + rk(i) + '</i>' : '<i class="pend">…</i>') + '</button>'; })();
   for (let r = 0; r * 2 - off < n; r++) ml += '<span class="n">' + (no0 + r) + '.</span>' + cell(r * 2 - off) + cell(r * 2 + 1 - off);
-  const html = '<div class="row"><button class="btn" id="wback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><span class="grow wsd' + (sd ? ' ' + sd[1] : '') + '"><b>' + esc(sdt) + '</b>' + (tip ? '<small>' + tip + '</small>' : '') + '</span><span class="rushclock" id="wchip" style="font-size:13px' + (bc && W.peek == null ? ';cursor:pointer" role="button" tabindex="0" title="Tap to change the delay: 10, 20 or 30 seconds' : '') + '">' + (W.peek != null ? 'LOOKING BACK' : bc ? '● LIVE −' + WDELAY / 1000 + 's' : '● LIVE −1') + '</span></div>' +
+  const html = '<div class="row"><button class="btn" id="wback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><span class="grow wsd' + (sd ? ' ' + sd[1] : '') + '"><b>' + esc(sdt) + '</b>' + (tip ? '<small>' + tip + '</small>' : '') + '</span><span class="rushclock" id="wchip" style="font-size:13px' + (bc && W.peek == null ? ';cursor:pointer" role="button" tabindex="0" title="Tap to change the delay: 5, 10, 20 or 30 seconds' : '') + '">' + (W.peek != null ? 'LOOKING BACK' : bc ? '● LIVE −' + WDELAY / 1000 + 's' : '● LIVE −1') + '</span></div>' +
     (!bc && W.nm.top && W.nm.bot && (W.spec === 'own' || W.whoTries >= 3) ? '<div class="mut wwhy">' + (W.spec === 'own' ? 'This looks like your own game, so it stays one move behind.' : 'To play back a few seconds behind with clocks, keep chess.com’s left sidebar (with your username) visible in the shared tab.') + '</div>' : '') +
-    (W.status && !n ? '<div class="pzwhy">' + esc(W.status) + '</div>' : '') +
+    (W.status && !n ? '<div class="pzwhy">' + esc(W.status) + '</div>' : '') + qkey() +
     '<div class="card wml">' + (ml || '<span class="mut" style="grid-column:1/-1">Moves appear here.</span>') + '</div>' +
     '<div class="row wnav"><button class="btn grow" id="wfirst" aria-label="First move"' + (at <= 0 ? ' disabled' : '') + '>⏮</button><button class="btn grow" id="wprev" aria-label="Previous move"' + (at <= 0 ? ' disabled' : '') + '>◀</button><button class="btn grow" id="wnext" aria-label="Next move"' + (W.peek == null ? ' disabled' : '') + '>▶</button><button class="btn grow" id="wlive" aria-label="Back to live"' + (W.peek == null ? ' disabled' : '') + '>⏭</button></div>' +
     '<button class="btn go" id="wstop"' + (real ? '' : ' disabled') + '>Stop & review</button>';
   if (html === W.html) return; W.html = html; const keep = panel.querySelector('.wml') ? panel.querySelector('.wml').scrollTop : 0; panel.innerHTML = html;
   $('wback').onclick = () => { watchStop(false); go(WFROM); }; $('wstop').onclick = () => watchStop(true);
-  if (bc && W.peek == null) $('wchip').onclick = () => { WDELAY = WDELAY === 10000 ? 20000 : WDELAY === 20000 ? 30000 : 10000; try { localStorage.setItem('mistakeDrills.wdelay', WDELAY); } catch (e) {} W.shownN = -1; W.html = ''; wPaint(); toast('Delay: ' + WDELAY / 1000 + ' seconds', 'Tap the LIVE chip to change it.', true); };
+  if (bc && W.peek == null) $('wchip').onclick = () => { WDELAY = WDELAY === 5000 ? 10000 : WDELAY === 10000 ? 20000 : WDELAY === 20000 ? 30000 : 5000; try { localStorage.setItem('mistakeDrills.wdelay2', WDELAY); } catch (e) {} W.shownN = -1; W.html = ''; wPaint(); toast('Delay: ' + WDELAY / 1000 + ' seconds', 'Tap the LIVE chip to change it.', true); };
   if ($('wlive')) { $('wlive').onclick = () => wStep(0); $('wprev').onclick = () => wStep(-1); $('wnext').onclick = () => wStep(1); $('wfirst').onclick = () => { W.peek = 0; if (L <= 0) W.peek = null; wPaint(); }; }
   panel.querySelectorAll('.wm').forEach(b => b.onclick = () => { const i = +b.dataset.i; W.peek = i === L ? null : i; wPaint(); });
   const box = panel.querySelector('.wml'); if (box) { const on = box.querySelector('.wm.on'); if (W.peek == null) box.scrollTop = box.scrollHeight; else { box.scrollTop = keep; if (on) on.scrollIntoView({ block: 'nearest' }); } }
