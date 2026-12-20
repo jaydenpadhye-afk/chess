@@ -70,6 +70,7 @@ main{max-width:1080px;margin:0 auto;padding:12px;display:grid;gap:14px;align-ite
 .pc.faded{opacity:.3}
 .badge{position:absolute;width:4.6%;height:4.6%;margin:-1% 0 0 9.2%;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:900;font-size:calc(var(--s)*.3);box-shadow:0 1px 4px #0008;z-index:6;animation:pop .25s cubic-bezier(.2,.9,.3,1.4)}
 .badge{font-size:calc(var(--s)*.24);width:auto;min-width:4.6%;padding:0 .6%;border-radius:99px;aspect-ratio:auto;height:4.6%}
+.badge.still{animation:none}
 @keyframes pop{from{transform:scale(0)}}
 #arrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
 #ghost{position:fixed;z-index:60;pointer-events:none;transform:translate(-50%,-58%) scale(1.15);display:none}
@@ -515,7 +516,7 @@ html.light .idea{background:#edf6ea;border:1px solid #cfe3c8;color:var(--ink)}
   </section>
   <section class="panel" id="panel" aria-live="polite"></section>
 </main>
-<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 55</div><div id="ver" title="chess.fun version">v55</div>
+<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 56</div><div id="ver" title="chess.fun version">v56</div>
 <div id="ghost"></div>
 <script>
 function makeEngine(){
@@ -947,8 +948,11 @@ function draw(anim) {
     if (from[i] !== undefined) { const [fx, fy] = vxy(from[i]); ph += '<div class="pc' + fd + '" data-tx="' + x * 100 + '%,' + y * 100 + '%" style="transform:translate(' + fx * 100 + '%,' + fy * 100 + '%);z-index:4">' + pieceSVG(pc) + '</div>'; }
     else ph += '<div class="pc' + fd + '" style="transform:translate(' + x * 100 + '%,' + y * 100 + '%)">' + pieceSVG(pc) + '</div>';
   }
-  for (const B of [].concat(G.badge || [])) { const [x, y] = vxy(B.sq), bg = B.col || (B.cls === 'good' ? 'var(--green)' : 'var(--bad)'); ph += '<div class="badge" style="background:' + bg + ';left:' + x * 12.5 + '%;top:' + y * 12.5 + '%">' + (B.txt || (B.cls === 'good' ? '✓' : '✕')) + '</div>'; }
-  if (G.mateSq >= 0) { const [x, y] = vxy(G.mateSq); ph += '<div class="badge" style="background:#c93430;left:' + x * 12.5 + '%;top:' + y * 12.5 + '%">#</div>'; }
+  // a badge pops in once. When the board is redrawn and the same badge is still there, it stays put instead of popping in again (that looked like flashing)
+  const bSeen = G._bk || {}, bNow = {}, tNow = performance.now(), bHow = k => { const t0 = bSeen[k] || tNow, age = tNow - t0; bNow[k] = t0; return age >= 250 ? ['badge still', ''] : ['badge', age > 0 ? ';animation-delay:-' + Math.round(age) + 'ms' : '']; };
+  for (const B of [].concat(G.badge || [])) { const [x, y] = vxy(B.sq), bg = B.col || (B.cls === 'good' ? 'var(--green)' : 'var(--bad)'), tx = B.txt || (B.cls === 'good' ? '✓' : '✕'), [bc, bd2] = bHow(G.fen + '|' + B.sq + '|' + tx + '|' + bg); ph += '<div class="' + bc + '" style="background:' + bg + ';left:' + x * 12.5 + '%;top:' + y * 12.5 + '%' + bd2 + '">' + tx + '</div>'; }
+  if (G.mateSq >= 0) { const [x, y] = vxy(G.mateSq), [bc, bd2] = bHow(G.fen + '|mate' + G.mateSq); ph += '<div class="' + bc + '" style="background:#c93430;left:' + x * 12.5 + '%;top:' + y * 12.5 + '%' + bd2 + '">#</div>'; }
+  G._bk = bNow;
   pcs.innerHTML = ph;
   const mv = pcs.querySelectorAll('[data-tx]');
   if (mv.length) { void pcs.offsetWidth; mv.forEach(e => { e.style.transition = 'transform 140ms cubic-bezier(.3,.7,.3,1)'; e.style.transform = 'translate(' + e.dataset.tx + ')'; }); }
