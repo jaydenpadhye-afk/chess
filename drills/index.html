@@ -71,6 +71,7 @@ main{max-width:1080px;margin:0 auto;padding:12px;display:grid;gap:14px;align-ite
 .badge{position:absolute;width:4.6%;height:4.6%;margin:-1% 0 0 9.2%;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:900;font-size:calc(var(--s)*.3);box-shadow:0 1px 4px #0008;z-index:6;animation:pop .25s cubic-bezier(.2,.9,.3,1.4)}
 .badge{font-size:calc(var(--s)*.24);width:auto;min-width:4.6%;padding:0 .6%;border-radius:99px;aspect-ratio:auto;height:4.6%}
 .badge.still{animation:none}
+.badge.er{margin-left:7.2%}.badge.et{margin-top:.4%}
 @keyframes pop{from{transform:scale(0)}}
 #arrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
 #ghost{position:fixed;z-index:60;pointer-events:none;transform:translate(-50%,-58%) scale(1.15);display:none}
@@ -165,6 +166,7 @@ input.fen{width:100%;padding:10px;border-radius:8px;border:1px solid var(--line)
 .mlist button:active{background:var(--panel2)}
 .sum{display:grid;grid-template-columns:1fr auto auto;gap:4px 14px;font-size:13.5px;align-items:center}
 .sum b{text-align:center}
+.racc b.big{font-size:18px}.racc small{font-size:12px;line-height:1.35;margin-top:2px}
 .clocks{display:flex;gap:8px}
 .clock{flex:1;border-radius:8px;padding:8px 10px;background:var(--bg2);display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--mut)}
 .clock b{font:800 20px ui-monospace,Menlo,monospace;color:var(--ink)}
@@ -516,7 +518,7 @@ html.light .idea{background:#edf6ea;border:1px solid #cfe3c8;color:var(--ink)}
   </section>
   <section class="panel" id="panel" aria-live="polite"></section>
 </main>
-<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 56</div><div id="ver" title="chess.fun version">v56</div>
+<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 57</div><div id="ver" title="chess.fun version">v57</div>
 <div id="ghost"></div>
 <script>
 function makeEngine(){
@@ -950,8 +952,8 @@ function draw(anim) {
   }
   // a badge pops in once. When the board is redrawn and the same badge is still there, it stays put instead of popping in again (that looked like flashing)
   const bSeen = G._bk || {}, bNow = {}, tNow = performance.now(), bHow = k => { const t0 = bSeen[k] || tNow, age = tNow - t0; bNow[k] = t0; return age >= 250 ? ['badge still', ''] : ['badge', age > 0 ? ';animation-delay:-' + Math.round(age) + 'ms' : '']; };
-  for (const B of [].concat(G.badge || [])) { const [x, y] = vxy(B.sq), bg = B.col || (B.cls === 'good' ? 'var(--green)' : 'var(--bad)'), tx = B.txt || (B.cls === 'good' ? '✓' : '✕'), [bc, bd2] = bHow(G.fen + '|' + B.sq + '|' + tx + '|' + bg); ph += '<div class="' + bc + '" style="background:' + bg + ';left:' + x * 12.5 + '%;top:' + y * 12.5 + '%' + bd2 + '">' + tx + '</div>'; }
-  if (G.mateSq >= 0) { const [x, y] = vxy(G.mateSq), [bc, bd2] = bHow(G.fen + '|mate' + G.mateSq); ph += '<div class="' + bc + '" style="background:#c93430;left:' + x * 12.5 + '%;top:' + y * 12.5 + '%' + bd2 + '">#</div>'; }
+  for (const B of [].concat(G.badge || [])) { const [x, y] = vxy(B.sq), bg = B.col || (B.cls === 'good' ? 'var(--green)' : 'var(--bad)'), tx = B.txt || (B.cls === 'good' ? '✓' : '✕'), [bc, bd2] = bHow(G.fen + '|' + B.sq + '|' + tx + '|' + bg); ph += '<div class="' + bc + (x === 7 ? ' er' : '') + (y === 0 ? ' et' : '') + '" style="background:' + bg + ';left:' + x * 12.5 + '%;top:' + y * 12.5 + '%' + bd2 + '">' + tx + '</div>'; }
+  if (G.mateSq >= 0) { const [x, y] = vxy(G.mateSq), [bc, bd2] = bHow(G.fen + '|mate' + G.mateSq); ph += '<div class="' + bc + (x === 7 ? ' er' : '') + (y === 0 ? ' et' : '') + '" style="background:#c93430;left:' + x * 12.5 + '%;top:' + y * 12.5 + '%' + bd2 + '">#</div>'; }
   G._bk = bNow;
   pcs.innerHTML = ph;
   const mv = pcs.querySelectorAll('[data-tx]');
@@ -1933,6 +1935,23 @@ function insightsHtml() {
   return '<div class="card" style="display:grid;gap:8px"><h3>Your biggest weaknesses</h3>' + out.map(x => '<div>• ' + x + '</div>').join('') + '</div>';
 }
 let RV = null;
+/* accuracy and a rating estimate for each side, worked out only from the moves of this game.
+   Each move: how much winning chance it gave away compared with the engine's best move.
+   Only moves made while the game was still a contest count (the mover had between 8% and 92% winning chances, and it was not an opening-book move):
+   once a game is decided, almost any move "loses nothing", which would flatter both sides.
+   Accuracy turns each loss into a 0 to 100 score (0 lost = 100, falling off quickly; the curve Lichess uses) and averages them, pulled down a little by the worst moves.
+   The rating estimate comes from the average loss. It is calibrated on this site's own bots: games between bots of known ratings were measured the same way,
+   and a 600 gave away about 4.7 points a move, a 1000 about 3.3, a 1400 about 1.6, an 1800 about 1.1 and a 2300 about 0.4. With few moves to go on, the estimate is pulled toward the middle. */
+function reviewScore(g) {
+  const All = { w: [], b: [] }, C = { w: [], b: [] }, first = g.fens[0].split(' ')[1], accOf = loss => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669));
+  for (let i = 0; i < g.ucis.length; i++) { const pre = g.ev[i], post = g.ev[i + 1]; if (!pre || !post || typeof pre !== 'object' || typeof post !== 'object') continue; const before = winp(pre.score), loss = Math.max(0, before - winp(-post.score)), sd = (i % 2 === 0) === (first === 'w') ? 'w' : 'b';
+    All[sd].push(loss); if (before >= 8 && before <= 92 && !(g.cls && g.cls[i] === 'book')) C[sd].push(Math.min(40, loss)); }
+  const out = {}; for (const s of ['w', 'b']) { if (All[s].length < 3) { out[s] = null; continue; }
+    const c = C[s], use = (c.length >= 8 ? c : All[s]).map(accOf), mean = use.reduce((x, y) => x + y, 0) / use.length, harm = use.length / use.reduce((x, y) => x + 1 / Math.max(y, 8), 0), acc = (mean + harm) / 2;
+    const ml = c.length ? c.reduce((x, y) => x + y, 0) / c.length : null, adj = c.length ? (c.reduce((x, y) => x + y, 0) + 1.5 * 4) / (c.length + 4) : null;
+    out[s] = { acc, elo: c.length >= 4 ? Math.max(200, Math.min(3000, Math.round((1700 - 690 * Math.log(Math.max(.12, adj))) / 50) * 50)) : null, n: All[s].length, nc: c.length, ml, big: c.filter(x => x >= 12).length }; }
+  return out;
+}
 function renderGames() {
   view = 'games'; showBoard(false);
   panel.innerHTML = '<div class="row"><button class="btn ghost" id="gsback">‹ Stats</button></div><div><h2>Your games</h2><div class="mut">Full games you’ve sent. Open one to see every move rated by the engine, then play on from any move.</div></div>' +
@@ -1981,7 +2000,10 @@ function drawReview(keepScroll) {
   let sum = '';
   if (done) {
     const cnt = { w: {}, b: {} }; g.cls.forEach((x, i) => { const s = i % 2 ? 'b' : 'w'; cnt[s][x] = (cnt[s][x] || 0) + 1; });
-    sum = '<div class="card sum"><span class="mut">Move ratings</span><b>White</b><b>Black</b>' + Object.keys(CLS).filter(x => cnt.w[x] || cnt.b[x]).map(x => '<span>' + cbadge(x) + ' ' + CLS[x][2] + '</span><b>' + (cnt.w[x] || 0) + '</b><b>' + (cnt.b[x] || 0) + '</b>').join('') + '</div>';
+    const sc = reviewScore(g), cellA = s => sc[s] ? sc[s].acc.toFixed(1) + '%' : '–', cellE = s => sc[s] && sc[s].elo ? (sc[s].nc < 15 ? '~' : '') + sc[s].elo : '–', nm = g.names || [], who = s => s === 'w' ? 'White' : 'Black';
+    sum = (sc.w || sc.b ? '<div class="card sum racc"><span class="mut">This game</span><b>' + who('w') + '</b><b>' + who('b') + '</b><span>Accuracy</span><b class="big">' + cellA('w') + '</b><b class="big">' + cellA('b') + '</b><span>Played like a</span><b class="big">' + cellE('w') + '</b><b class="big">' + cellE('b') + '</b>' +
+      '<small class="mut" style="grid-column:1/-1">Both numbers come only from the moves in this game, not from anyone’s actual rating. They count the moves made while the game was still a contest. One game is a rough guide' + ((sc.w && sc.w.nc < 15) || (sc.b && sc.b.nc < 15) ? ', and ~ means there were few such moves to go on' : '') + '.</small></div>' : '') +
+      '<div class="card sum"><span class="mut">Move ratings</span><b>White</b><b>Black</b>' + Object.keys(CLS).filter(x => cnt.w[x] || cnt.b[x]).map(x => '<span>' + cbadge(x) + ' ' + CLS[x][2] + '</span><b>' + (cnt.w[x] || 0) + '</b><b>' + (cnt.b[x] || 0) + '</b>').join('') + '</div>';
   } else sum = '<div><div class="mut" style="margin-bottom:4px"><span class="spin"></span> Engine is rating the moves (2 seconds each)… ' + Math.max(0, nev - 1) + ' of ' + n + '</div><div class="prog"><i style="width:' + (100 * nev / g.fens.length) + '%"></i></div></div>';
   let ml = '<div class="mlist">';
   for (let i = 0; i < n; i += 2) { ml += '<span class="n">' + (i / 2 + 1) + '.</span>'; for (const j of [i, i + 1]) ml += j < n ? '<button data-k="' + (j + 1) + '" class="' + (k === j + 1 ? 'on' : '') + '">' + esc(g.sans[j]) + cbadge(g.cls[j], (g.rk || [])[j]) + '</button>' : '<span></span>'; }
@@ -2016,9 +2038,11 @@ async function botPick(fen, elo, opt) {
   // Once the game is decided (a big advantage, a forced mate, or a bare endgame), play it out properly:
   // the winning side finishes the job and the losing side defends as long as it can, instead of drifting.
   const pieces = fen.split(' ')[0].replace(/[^a-zA-Z]/g, '').length, top = r.multi && r.multi[1] ? r.multi[1] : r;
+  // (Only as reliably as a player of this level would: basic mates and mates in two always, everything else more often the stronger the bot is.
+  //  A 1200 does not convert every won game like an engine.)
   if (pieces <= 6 || top.mate != null || Math.abs(top.score) >= 500) {
-    const full = await Engine.analyse(fen, 900, null, { go: 'go movetime 900' });
-    return full && (full.best || full.pv[0]) || r.best || r.pv[0] || null;
+    const easy = pieces <= 4 || (top.mate != null && Math.abs(top.mate) <= 2);
+    if (easy || Math.random() < Math.max(.2, Math.min(1, (elo - 700) / 1300))) { const full = await Engine.analyse(fen, 900, null, { go: 'go movetime 900' }); return full && (full.best || full.pv[0]) || r.best || r.pv[0] || null; }
   }
   const lines = r.multi ? Object.values(r.multi).filter(x => x.pv && x.pv[0]) : [];
   if (lines.length < 2) return r.best || r.pv[0] || null;
@@ -3389,8 +3413,17 @@ function botCustom(o) {                                // a bot from chosen sett
   P.report.push('Level ' + o.elo + ', ' + SN[o.style || 'bal'] + '. Makes mistakes ' + (o.mist === 'rare' ? 'rarely' : o.mist === 'often' ? 'often' : 'now and then') + ' and moves ' + (o.speed === 'fast' ? 'fast' : o.speed === 'slow' ? 'slowly' : 'at a normal pace') + '.');
   return P;
 }
+/* the typical move-quality record of a player at a given level, for designed bots: how much winning chance each of 70 sample moves gives away.
+   Most moves lose little; a share are slips (4 to 12 points) and a smaller share are serious mistakes (12 and up). Both shares shrink as the rating rises. */
+const SYNL = {};
+function synthLoss(P) {
+  const tm = P.tm || 1, key = P.elo + '|' + tm; if (SYNL[key]) return SYNL[key];
+  const pSer = Math.min(.3, Math.max(.004, Math.min(.25, .25 * Math.exp(-(P.elo - 600) / 500))) * tm), pSlip = Math.min(.4, (.04 + 2 * pSer)), capL = Math.max(13, Math.min(45, 45 - (P.elo - 600) * .02)), calm = Math.max(.4, Math.min(3.5, 3.5 - (P.elo - 600) / 600));
+  const mk = k => { const a = [], n = 70, ser = k * pSer, slip = k * pSlip, q = 1 - ser - slip; for (let i = 0; i < n; i++) { const r = (i + .5) / n; a.push(+(r < q ? Math.pow(r / q, 2) * calm : r < 1 - ser ? 4 + 8 * (r - q) / slip : 12 + (capL - 12) * (r - (1 - ser)) / ser).toFixed(1)); } return a; };
+  return SYNL[key] = { o: mk(.5), m: mk(1), e: mk(1.1) };
+}
 /* the bot's move and how long it "thinks" about it */
-async function personaPick(fen, P, ply, prevU, clockLeft, oppLeft) {
+async function personaPick(fen, P, ply, prevU, clockLeft, oppLeft, seenFn) {
   const pick = a => a[Math.floor(Math.random() * a.length)], ph = phaseOf(fen, ply);
   RU.setFen(fen); const legal = RU.legalList(), sanOf = {}; for (const m of legal) sanOf[m.uci] = m.san; if (!legal.length) return null;
   const sc = P.tcPlay && P.tc ? Math.max(.15, Math.min(4, P.tcPlay / P.tc)) : 1;                       // a shorter or longer game than the player's usual one: think proportionally less or more
@@ -3406,33 +3439,37 @@ async function personaPick(fen, P, ply, prevU, clockLeft, oppLeft) {
   const bd0 = parseFen(fen), black = fen.split(' ')[1] === 'b';
   const habit = u => { if (!P.psq) return 0; const pc = (bd0[SQI(u.slice(0, 2))] || 'p').toLowerCase(), q = SQI(u.slice(2, 4)), sq = black ? (7 - (q >> 3)) * 8 + (q & 7) : q, f = (P.psq[pc] && P.psq[pc][sq]) || 0; return Math.max(-1, Math.min(1.5, Math.log((f + .008) / .03))); };   // does this piece often go to this square in their games?
   const bias = u => { const s = sanOf[u] || ''; return Math.exp(.4 * ((s.includes('x') ? P.style.capt : 0) + (/[+#]/.test(s) ? P.style.check : 0)) + (ply < 30 ? .9 : .5) * habit(u)); };
-  // 2) no measured move quality (a designed bot): the level-based picker, nudged by style
-  if (!P.loss) { const uci = await botPick(fen, P.elo, { bias, tm: (P.tm || 1) * (P.wild ? 1.5 : 1) }); return uci ? { uci, think: cap(tBase(legal.length <= 2 || (sanOf[uci] && prevU && sanOf[uci].includes('x') && uci.slice(2, 4) === prevU.slice(2, 4)) ? 'quick' : 'normal')), why: 'level' } : null; }
+  // 2) a designed bot has no measured move quality, so it gets the typical record of a player at its level (see synthLoss) and is then treated like a copied player
+  const LS = P.loss || synthLoss(P);
   // 3) measured move quality: draw how much this move should "cost" from the player's own record, then play the candidate closest to that
   const r = await Engine.analyse(fen, 650, null, { multipv: 5, tag: 'bot' }); if (!r) return null; const lines = r.multi ? Object.values(r.multi).filter(x => x.pv && x.pv[0] && sanOf[x.pv[0]]) : [];
   if (lines.length < 2) return { uci: (r.best && sanOf[r.best] ? r.best : r.pv[0]) || legal[0].uci, think: cap(tBase('quick')), why: 'forced' };
-  const bw = Math.max(...lines.map(x => winp(x.score))), L = lines.map(x => ({ u: x.pv[0], loss: bw - winp(x.score), mate: x.mate })).sort((a, b) => a.loss - b.loss);
+  const bw = Math.max(...lines.map(x => winp(x.score))), bc = Math.max(...lines.map(x => x.score)), L = lines.map(x => ({ u: x.pv[0], loss: bw - winp(x.score) + (bw >= 90 ? 2 * Math.min(bc - x.score, 900) / 100 : 0), mate: x.mate })).sort((a, b) => a.loss - b.loss);          // once clearly winning, giving material back counts as a loss too, so the bot keeps making progress
   if (L[0].mate != null && L[0].mate > 0 && L[0].mate <= 2) return { uci: L[0].u, think: cap(tBase('quick')), why: 'mate' };
-  const pool = P.loss[ph] && P.loss[ph].length ? P.loss[ph] : P.loss.m; let target = pick(pool);
+  const pool = LS[ph] && LS[ph].length ? LS[ph] : LS.m; let target = pick(pool); if (P.wild && target < 3 && Math.random() < .35) target = 2 + Math.random() * 4;          // a trickster often prefers a surprising second choice
   // a serious mistake (12+ points of winning chances) happens no more often than is normal at this rating, however the measurement came out
-  let best = null; const big = pool.filter(x => x >= 12).length / pool.length, usual = Math.max(.004, Math.min(.25, .25 * Math.exp(-(P.elo - 600) / 500)));
+  const capLoss = Math.max(12, Math.min(45, 45 - (P.elo - 600) * .02));          // the worst slip this bot makes on purpose: a 2200 makes positional slips, a 900 can drop a piece
+  if (target > capLoss) target = capLoss;
+  let best = null; const big = pool.filter(x => x >= 12).length / pool.length, usual = Math.min(.3, Math.max(.004, Math.min(.25, .25 * Math.exp(-(P.elo - 600) / 500))) * (P.loss ? 1 : P.tm || 1));
   if (target >= 12 && big > usual && Math.random() > usual / big) { const small = pool.filter(x => x < 12); target = small.length ? pick(small) : 0; }
   // and it is not a piece simply left to be taken: that is allowed only as often as players of this rating really do it
   const bd = parseFen(fen), V = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }, val = p => p ? V[p.toLowerCase()] : 0, lineOf = u => lines.find(x => x.pv[0] === u);
-  const hangs = c => { const pv = lineOf(c.u).pv; if (!pv || pv.length < 2) return false; const f0 = SQI(pv[0].slice(0, 2)), t0 = SQI(pv[0].slice(2, 4)), f1 = SQI(pv[1].slice(0, 2)), t1 = SQI(pv[1].slice(2, 4));
+  const hangsPv = pv => { if (!pv || pv.length < 2) return false; const f0 = SQI(pv[0].slice(0, 2)), t0 = SQI(pv[0].slice(2, 4)), f1 = SQI(pv[1].slice(0, 2)), t1 = SQI(pv[1].slice(2, 4));
     const mine = p => p && (p === p.toUpperCase()) === (fen.split(' ')[1] === 'w'), victim = t1 === t0 ? bd[f0] : (mine(bd[t1]) && t1 !== f0 ? bd[t1] : null); if (!victim) return false;
-    const back = pv[2] && SQI(pv[2].slice(2, 4)) === t1 ? val(bd[f1]) : 0; return val(victim) - back - val(bd[t0]) >= 2; };
+    const back = pv[2] && SQI(pv[2].slice(2, 4)) === t1 ? val(bd[f1]) : 0; return val(victim) - back - val(bd[t0]) >= 2; }, hangs = c => hangsPv(lineOf(c.u).pv);
   const okHang = Math.random() < Math.max(0, Math.min(.5, .5 * Math.exp(-(P.elo - 400) / 350)));
-  const ranked = []; for (const c of L) { if (c.loss >= 6 && !okHang && hangs(c)) continue; ranked.push({ d: Math.abs(c.loss - target) - 2.2 * Math.log(bias(c.u)), c }); } ranked.sort((a, b) => a.d - b.d);
+  const ranked = []; for (const c of L) { if (c.loss >= 6 && !okHang && hangs(c)) continue; ranked.push({ d: Math.abs(c.loss - target) - 2.2 * Math.log(bias(c.u)) + (seenFn && bw >= 48 && seenFn(after(fen, c.u).split(' ').slice(0, 4).join(' ')) ? 40 : 0), c }); }          // when better, it does not walk back into a position the game has already had ranked.sort((a, b) => a.d - b.d);
   // second look: the chosen move is checked on its own. If it turns out to lose far more than intended, it is dropped for the next choice (and finally for the engine's best move)
   for (const x of ranked.slice(0, 2)) { if (x.c === L[0] && x.c.loss === 0) { best = x; break; } const post = await Engine.analyse(after(fen, x.c.u), 420, null, { tag: 'bot' }); if (!post) { best = x; break; }
-    const real = Math.max(0, bw - (100 - winp(post.score))); x.c.real = real; if (real <= Math.max(target, x.c.loss) + 7 || (target >= 12 && real <= 42)) { best = x; break; } }
-  // an intended mistake needs a worse move than the engine's five favourites: look at a few other natural-looking moves and take the one that costs about the right amount
-  if (target >= 12 && (!best || (best.c.real != null ? best.c.real : best.c.loss) < target - 5)) { const seen = new Set(L.map(x => x.u)), others = legal.map(m => m.uci).filter(x => !seen.has(x)).map(x => [x, Math.random() * bias(x)]).sort((a, b) => b[1] - a[1]).slice(0, 4); let alt = null;
-    for (const [x] of others) { const f2 = after(fen, x), post = await Engine.analyse(f2, 320, null, { tag: 'bot' }); if (!post) continue; const real = Math.max(0, bw - (100 - winp(post.score))); if (real > Math.min(45, target + 10)) continue;
-      if (!okHang && post.pv && post.pv[0]) { const t0 = SQI(x.slice(2, 4)), f1 = SQI(post.pv[0].slice(0, 2)), t1 = SQI(post.pv[0].slice(2, 4)), b2 = parseFen(f2), victim = b2[t1] && (b2[t1] === b2[t1].toUpperCase()) === !black ? b2[t1] : null, back = post.pv[1] && SQI(post.pv[1].slice(2, 4)) === t1 ? val(b2[f1]) : 0; if (victim && val(victim) - back - val(bd[t0]) >= 2) continue; }
-      const d = Math.abs(real - target); if (!alt || d < alt.d) alt = { d, c: { u: x, loss: real, real } }; }
-    if (alt && alt.d < Math.abs((best ? (best.c.real != null ? best.c.real : best.c.loss) : 0) - target)) best = alt; }
+    const real = Math.max(0, bw - (100 - winp(post.score))); x.c.real = real; if (real <= capLoss + 8 && (real <= Math.max(target, x.c.loss) + 7 || target >= 12)) { best = x; break; } }
+  // an intended slip or mistake often needs a worse move than the engine's five favourites (in a quiet position those are all nearly as good as each other).
+  // So when none of them costs about the intended amount, six other natural-looking moves get one search between them and the closest fit is played.
+  const realOf = b => b ? (b.c.real != null ? b.c.real : b.c.loss) : 0;
+  if (target >= 4 && realOf(best) < target - 2.5) { const seen = new Set(L.map(x => x.u)), others = legal.map(m => m.uci).filter(x => !seen.has(x)).map(x => [x, Math.random() * bias(x)]).sort((a, b) => b[1] - a[1]).slice(0, 6).map(x => x[0]);
+    if (others.length) { const ms2 = P.elo >= 1600 ? 560 : 420, r2 = await Engine.analyse(fen, ms2, null, { tag: 'bot', multipv: others.length, go: 'go movetime ' + ms2 + ' searchmoves ' + others.join(' ') }); let alt = null;
+      for (const x of (r2 && r2.multi ? Object.values(r2.multi) : [])) { if (!x.pv || !x.pv[0] || !others.includes(x.pv[0])) continue; const real = Math.max(0, bw - winp(x.score)); if (real > Math.min(capLoss + 4, target + 8)) continue; if (!okHang && real >= 6 && hangsPv(x.pv)) continue;
+        const d = Math.abs(real - target); if (!alt || d < alt.d) alt = { d, c: { u: x.pv[0], loss: real, real } }; }
+      if (alt && alt.d < Math.abs(realOf(best) - target)) best = alt; } }
   if (!best) best = { d: 0, c: L[0] };
   const gap = L[1].loss - L[0].loss, recapture = prevU && (sanOf[best.c.u] || '').includes('x') && best.c.u.slice(2, 4) === prevU.slice(2, 4);
   const kind = recapture || gap > 15 || legal.length <= 2 ? 'quick' : gap < 2 && L.filter(x => x.loss < 4).length >= 3 ? 'hard' : 'normal';        // one obvious move or a recapture = quick; several close choices = a real think
@@ -3581,7 +3618,7 @@ async function roomCreate(kind, meta, sitAs, stay) {
 }
 function roomLeave() { if (typeof matchLeave === 'function') matchLeave(); if (!RM) return; clearInterval(RM.poll); clearInterval(RM.tick); for (const id of ['rtop', 'rbot']) { const d = $(id); if (d) d.remove(); } Engine.cancelTag && Engine.cancelTag('room'); $('evalbar').style.visibility = ''; RM = null; }
 async function roomOpen(code, fresh, mode) {
-  roomLeave(); view = 'room'; const my = ++token; Engine.cancelAll(); showBoard(true); $('evalbar').style.display = ''; setBar(null); scrollTo(0, 0); panel.innerHTML = '<div class="mut">Opening game ' + esc(code) + '…</div>';
+  roomLeave(); $('turnline').textContent = ''; view = 'room'; const my = ++token; Engine.cancelAll(); showBoard(true); $('evalbar').style.display = ''; setBar(null); scrollTo(0, 0); panel.innerHTML = '<div class="mut">Opening game ' + esc(code) + '…</div>';
   let d; try { d = await rpc('chess_room_get', { p_code: code }); } catch (e) { if (my === token) roomHome('I couldn’t reach the game server. Check your internet and try again.'); return; }
   if (my !== token) return; if (!d) return roomHome('There is no game with the code ' + code + '. Check it with your friend.');
   const seat = mode === 'watch' ? null : seatGet(code);          // a watch link always watches, even on a device that once played in this game
@@ -3633,15 +3670,17 @@ async function roomPre() {                                // play a queued move 
 }
 function roomBars() {
   const R = RM, sec = $('boardsec'); if (!$('rtop')) { const mk = id => { const d = document.createElement('div'); d.className = 'wname rname'; d.id = id; return d; }; sec.insertBefore(mk('rtop'), sec.firstChild); sec.querySelector('.bwrap').after(mk('rbot')); }
-  const bot = R.kind === 'bot' ? R.meta.bot : null, botSide = bot ? (R.meta.human === 'w' ? 'b' : 'w') : null;
-  for (const [id, side] of [['rtop', R.flip ? 'w' : 'b'], ['rbot', R.flip ? 'b' : 'w']]) { const isBot = side === botSide, nm = isBot ? bot.name : R.names[side] || (R.taken[side] ? (side === 'w' ? 'White' : 'Black') : 'Waiting for a player…');
+  const bot = R.kind === 'bot' ? R.meta.bot : null, botSide = bot ? (R.meta.human === 'w' ? 'b' : 'w') : null, mt = R.meta && R.meta.match ? R.meta : null;
+  for (const [id, side] of [['rtop', R.flip ? 'w' : 'b'], ['rbot', R.flip ? 'b' : 'w']]) { if (mt) { const P = mt[side] || {}, h = botAv(P, 'sm') + '<b>' + esc(P.name || (side === 'w' ? 'White' : 'Black')) + '</b>' + (P.elo ? '<span class="wrt">(' + P.elo + ')</span>' : '') + '<span class="grow"></span><span class="wclk" id="' + (id === 'rtop' ? 'rct' : 'rcb') + '"></span>'; if ($(id)._h !== h) { $(id).innerHTML = h; $(id)._h = h; } continue; }
+    const isBot = side === botSide, nm = isBot ? bot.name : R.names[side] || (R.taken[side] ? (side === 'w' ? 'White' : 'Black') : 'Waiting for a player…');
     const h = (isBot ? botAv(bot, 'sm') : '<span class="wav ' + side + '">' + AVSVG + '</span>') + '<b>' + esc(nm) + '</b>' + (isBot ? '<span class="wrt">(' + bot.elo + ')</span>' : '') + (R.role === side ? '<span class="wrt">you</span>' : '') + '<span class="grow"></span><span class="wclk" id="' + (id === 'rtop' ? 'rct' : 'rcb') + '"></span>';
     if ($(id)._h !== h) { $(id).innerHTML = h; $(id)._h = h; } }
   roomTick();
 }
 function roomRender() {
   const R = RM; if (!R || view !== 'room') return; const n = R.ucis.length, f = R.fens[n], turn = rTurn(), see = rSee(), u = R.ucis[n - 1];
-  R.flip = R.role ? R.role === 'b' : (R.kind === 'bot' && R.meta.human === 'b');
+  const mt = R.meta && R.meta.match ? R.meta : null; if (mt) { R.role = null; R.tok = null; }          // two bots playing on someone else's device: everyone here watches
+  R.flip = mt ? false : R.role ? R.role === 'b' : (R.kind === 'bot' && R.meta.human === 'b');
   if (see) for (let i = Math.max(0, n - 40); i <= n; i++) roomEval(i);
   const c = see && n ? R.cls[n - 1] : null, key = f + '|' + (c || '') + '|' + R.flip;
   const gameOn = !R.result && (R.kind === 'bot' || (R.taken.w && R.taken.b)), canPre = !!R.role && R.role !== turn && gameOn;
@@ -3651,21 +3690,21 @@ function roomRender() {
   const e = see ? R.ev[n] : null; if (e && typeof e === 'object') setBar(e, turn); else setBar(null); $('evalbar').style.visibility = see ? '' : 'hidden';
   const mine = R.role === turn && gameOn; G.interactive = mine || canPre; G.onMove = mine ? roomMyMove : canPre ? (uci => { R.pre = uci; R.html = ''; roomRender(); }) : null;
   roomBars();
-  const human = R.kind === 'bot' ? R.meta.human || 'w' : null, free = R.kind === 'bot' ? (!R.taken[human] ? [human] : []) : ['w', 'b'].filter(s => !R.taken[s]);
+  const human = R.kind === 'bot' ? R.meta.human || 'w' : null, free = mt ? [] : R.kind === 'bot' ? (!R.taken[human] ? [human] : []) : ['w', 'b'].filter(s => !R.taken[s]);
   const who = s => s === 'w' ? 'White' : 'Black', resTxt = r => { const [a, ...b] = r.split(' '); return (a === '1-0' ? 'White won' : a === '0-1' ? 'Black won' : 'Draw') + (b.length ? ' by ' + b.join(' ').replace('on time', 'time').replace('resigned', 'resignation') : ''); };
-  const status = R.result ? resTxt(R.result) : R.kind === 'pvp' && !(R.taken.w && R.taken.b) ? 'Waiting for the other player' : R.role === turn ? 'Your move' : who(turn) + ' to move';
+  const status = mt ? (R.result ? matchResTxt(R.result, (mt.w || {}).name || 'White', (mt.b || {}).name || 'Black') : !n ? 'Waiting for the match to start' : ((mt[turn] || {}).name || who(turn)) + ' is thinking') : R.result ? resTxt(R.result) : R.kind === 'pvp' && !(R.taken.w && R.taken.b) ? 'Waiting for the other player' : R.role === turn ? 'Your move' : who(turn) + ' to move';
   let ml = ''; const pill = i => { if (!see) return ''; if (!R.cls[i]) return '<i class="pend">…</i>'; const r = rankOf(R.ev[i], R.ucis[i]); return cbadge(R.cls[i]) + (R.cls[i] !== 'book' && r != null ? '<small>#' + rankTxt(r) + '</small>' : ''); };
   const first = R.start.split(' ')[1], off = first === 'b' ? 1 : 0, cell = i => i < 0 || i >= n ? '<span></span>' : '<span class="wm' + (i === n - 1 ? ' on' : '') + '">' + esc(R.sans[i]) + ' ' + pill(i) + '</span>';
   for (let r = 0; r * 2 - off < n; r++) ml += '<span class="n">' + (r + 1) + '.</span>' + cell(r * 2 - off) + cell(r * 2 + 1 - off);
   const started = n > 0, iPlayBot = R.kind === 'bot' && !!R.role, friendSeatOpen = R.kind === 'bot' ? !R.taken[human] : !(R.taken.w && R.taken.b);
   // the creator gets the link to send: a "play" link when the friend is to play, a "watch" link when the creator plays the bot
-  const share = !R.result && ((R.host && (iPlayBot ? !started : friendSeatOpen)) || R.fresh), linkMode = iPlayBot ? 'watch' : 'play';
-  const canSit = !R.role && free.length && !R.result && R.mode !== 'watch', hostWaits = R.host && R.kind === 'bot' && !R.role;
+  const share = !mt && !R.result && ((R.host && (iPlayBot ? !started : friendSeatOpen)) || R.fresh), linkMode = iPlayBot ? 'watch' : 'play';
+  const canSit = !R.role && free.length && !R.result && R.mode !== 'watch', hostWaits = !mt && R.host && R.kind === 'bot' && !R.role;
   const html = '<div class="row"><button class="btn" id="rback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><span class="grow wsd"><b>' + esc(hostWaits && friendSeatOpen ? 'Waiting for your friend' : status) + '</b>' + (R.offline ? '<small>Connection lost. Trying again…</small>' : !R.role ? '<small>You are watching</small>' : '') + '</span><button class="rushclock" id="rcodeb" style="font-size:13px;cursor:pointer" title="Copy a watch-only link to this game">' + R.code + '</button></div>' +
     (share ? '<div class="card" style="display:grid;gap:8px"><div>' + (iPlayBot ? 'Send this link to a friend and they can <b>watch you play</b>, with the eval bar and move ratings.' : R.kind === 'bot' ? 'Send this link to the person who should play <b>' + esc(R.meta.bot.name) + '</b>. Stay on this screen: the game shows up here as soon as they start.' : 'Send this link to your friend. The game starts when they join.') + '</div><input class="fen" id="rlink" readonly value="' + esc(roomLink(R.code, linkMode)) + '"><button class="btn go" id="rcopy">Copy the link</button>' + (iPlayBot ? '' : '<button class="btn ghost" id="rcopyw" style="justify-self:start;color:var(--mut);min-height:32px">Copy a watch-only link for someone else</button>') + '</div>' : '') +
     (canSit && !hostWaits ? '<div class="row">' + free.map(s => '<button class="btn go big grow" data-sit="' + s + '">' + (R.kind === 'bot' ? 'Play ' + esc(R.meta.bot.name) : 'Play as ' + who(s)) + '</button>').join('') + '</div>' + (R.kind === 'bot' ? '<div class="mut">You play ' + who(human) + '. ' + esc(R.meta.bot.name) + ' is rated ' + R.meta.bot.elo + ' and thinks at a human pace.</div>' : R.mode === 'play' ? '' : '<div class="mut">Or just stay here to watch.</div>') : '') +
     (canSit && hostWaits && friendSeatOpen ? '<button class="btn ghost" data-sit="' + human + '" style="justify-self:start;color:var(--mut);min-height:32px">Play it myself instead</button>' : '') +
-    (R.kind === 'bot' && R.role && !R.result ? '<div class="mut">Move ratings appear when the game is over. Anyone watching sees them live.</div>' : !R.result ? '<button class="btn ghost" id="rlive" style="justify-self:start;min-height:32px;color:var(--mut)">Live eval bar and move ratings: <b style="color:var(--ink)">' + (LIVER ? 'On' : 'Off') + '</b> (tap to switch)</button>' : '') +
+    (R.kind === 'bot' && R.role && !R.result ? '<div class="mut">Move ratings appear when the game is over. Anyone watching sees them live.</div>' : !R.result ? '<button class="btn ghost" id="rlive" style="justify-self:start;min-height:32px;color:var(--mut);text-align:left"><span>Live eval bar and move ratings: <b style="color:var(--ink)">' + (LIVER ? 'On' : 'Off') + '</b> (tap to switch)</span></button>' : '') +
     '<div class="card wml">' + (ml || '<span class="mut" style="grid-column:1/-1">Moves appear here.</span>') + '</div>' +
     (R.pre ? '<button class="btn" id="rpre">Premove set (green arrow). Tap to cancel</button>' : canPre ? '<div class="mut">You can make your next move now. It is played the moment it’s your turn.</div>' : '') +
     (R.role && !R.result && n >= 1 ? '<button class="btn warn" id="rresign">Resign</button>' : '') +
@@ -3690,7 +3729,27 @@ addEventListener('load', () => setTimeout(roomHash, 350)); addEventListener('has
 
 /* ================= two bots against each other, played out on this device ================= */
 const STOCK = [[600, 'Beginner', 'often'], [1000, 'Casual', 'some'], [1400, 'Club', 'some'], [1800, 'Expert', 'rare'], [2300, 'Master', 'rare']].map((x, i) => { const P = botCustom({ name: x[1] + ' ' + x[0], elo: x[0], style: 'bal', mist: x[2], speed: 'normal', w: 'any', e4: 'any', d4: 'any' }); P.id = -1 - i; P.stock = true; return P; });
-let BMF = { w: null, b: null, tc: 300, fast: false }, BM = null;
+let BMF = { w: null, b: null, tc: 300, fast: false, room: null, msg: '' }, BM = null;
+const matchResTxt = (res, nw, nb) => { const [a, ...b] = res.split(' '), why = b.join(' ').replace(/^on /, ''); return a === '1/2-1/2' ? 'Draw' + (why ? ' by ' + why : '') : (a === '1-0' ? nw : nb) + ' won' + (why ? (why === 'time' ? ' on time' : ' by ' + why) : ''); };
+/* a watch link: the match still runs on this device, and every move is also sent to a game room that anyone with the link can open */
+async function matchRoomMake(W, B, tc) {
+  const slim = P => ({ name: P.name, elo: P.elo, av: P.av || '' }), tok = rtok(); let code = null;
+  try { for (let i = 0; i < 4 && !code; i++) { const c = rcode(); if (await rpc('chess_room_create', { p_code: c, p_kind: 'bot', p_meta: { match: 1, tc, w: slim(W), b: slim(B), human: 'w', by: nickGet() }, p_ms: tc * 1000 })) code = c; }
+    if (!code) return 'I couldn’t create a watch link just now. Try again in a minute.';
+    const s1 = await rpc('chess_room_sit', { p_code: code, p_side: 'w', p_tok: tok, p_name: W.name }), s2 = await rpc('chess_room_sit', { p_code: code, p_side: 'b', p_tok: tok, p_name: B.name }); if (!s1 || !s2) return 'I couldn’t set up the watch link. Try again.';
+  } catch (x) { return 'I couldn’t reach the game server. Check your internet and try again.'; }
+  return { code, tok, sent: 0, w: W.id, b: B.id, tc };
+}
+async function matchPush() {                               // send the moves the room has not got yet, in order, then the result
+  const M = BM, R = M && M.room; if (!R || R.busy || R.dead) return; R.busy = true;
+  try { while (BM === M && R.sent < M.ucis.length) { const i = R.sent, c = M.clk[i] || [M.ms.w, M.ms.b], res = i === M.ucis.length - 1 && M.result && M.resMove ? M.result : null;
+      const ok = await rpc('chess_room_move', { p_code: R.code, p_tok: R.tok, p_n: i, p_uci: M.ucis[i], p_wms: Math.round(c[0]), p_bms: Math.round(c[1]), p_result: res });
+      if (!ok) { R.fail = (R.fail || 0) + 1; if (R.fail >= 3) { R.dead = true; M.html = ''; break; } await sleep(700); continue; } R.fail = 0; R.sent++; if (res) R.ended = true; }
+    if (BM === M && !R.dead && M.result && !R.ended && R.sent >= M.ucis.length) { await rpc('chess_room_end', { p_code: R.code, p_tok: R.tok, p_result: M.result }); R.ended = true; }
+    if (R.off) { R.off = false; M.html = ''; }
+  } catch (x) { if (!R.off) { R.off = true; M.html = ''; } }
+  R.busy = false; if (BM === M && M.html === '') matchRender();
+}
 function botPair() {
   matchLeave(); view = 'botpair'; token++; Engine.cancelAll(); G.interactive = false; showBoard(false); scrollTo(0, 0);
   const all = BOTS.concat(STOCK), by = id => all.find(x => x.id === id); if (!by(BMF.w)) BMF.w = all[0].id; if (!by(BMF.b)) BMF.b = (all[1] || all[0]).id;
@@ -3703,37 +3762,43 @@ function botPair() {
     '<div class="card" style="display:grid;gap:10px"><div class="row" style="margin:0"><span class="mut grow">Minutes for each bot</span><b id="bmtcv" style="font-size:18px">' + Math.round(BMF.tc / 60) + '</b></div><input type="range" id="bmtc" min="1" max="30" step="1" value="' + Math.round(BMF.tc / 60) + '" style="width:100%;height:30px" aria-label="Minutes for each bot">' +
       '<div class="mut">Speed</div><div class="chips" id="bmsp"><button data-v="0" class="' + (BMF.fast ? '' : 'on') + '">Real time</button><button data-v="1" class="' + (BMF.fast ? 'on' : '') + '">Fast forward</button></div>' +
       '<div class="mut">' + (BMF.fast ? 'The bots move every couple of seconds. Their clocks still lose the time they would have spent thinking.' : 'The bots think for as long as they would in a real game. You can switch to fast forward at any point.') + '</div></div>' +
-    '<button class="btn go big" id="bmgo">Start the match</button><div class="mut">Both bots run on this device. You watch with the eval bar and a rating for every move.</div>';
-  $('bback').onclick = () => renderBots(); for (const k of ['w', 'b']) $('bm' + k).onchange = ev => { BMF[k] = +ev.target.value; botPair(); };
-  $('bmswap').onclick = () => { const t = BMF.w; BMF.w = BMF.b; BMF.b = t; botPair(); }; $('bmtc').oninput = ev => { BMF.tc = +ev.target.value * 60; $('bmtcv').textContent = ev.target.value; };
+    '<button class="btn go big" id="bmgo">Start the match</button>' +
+    (BMF.room ? '<div class="card" style="display:grid;gap:8px"><div class="blink"><span><b>Link to watch</b><small>Send it, then start the match. They see it from the first move.</small></span><button class="btn go" id="bmcopy">Copy</button></div><input class="fen" id="bmlinkv" readonly value="' + esc(roomLink(BMF.room.code, 'watch')) + '"></div>'
+      : '<button class="btn" id="bmpre">Make a watch link first</button>' + (BMF.msg ? '<div class="mut">' + esc(BMF.msg) + '</div>' : '')) +
+    '<div class="mut">Both bots run on this device, so keep this screen open while they play. You watch with the eval bar and a rating for every move.</div>';
+  if ($('bmpre')) $('bmpre').onclick = async () => { const b = $('bmpre'); b.disabled = true; b.textContent = 'Making the link…'; const r = await matchRoomMake(by(BMF.w), by(BMF.b), BMF.tc); if (view !== 'botpair') return; if (typeof r === 'string') { BMF.msg = r; BMF.room = null; } else { BMF.msg = ''; BMF.room = r; } botPair(); };
+  if ($('bmcopy')) { $('bmlinkv').onclick = ev => ev.target.select(); $('bmcopy').onclick = async () => { let ok = false; try { await navigator.clipboard.writeText(roomLink(BMF.room.code, 'watch')); ok = true; } catch (x) {} if (ok) { $('bmcopy').textContent = 'Copied'; toast('Watch link copied', 'Send it, then start the match.', true); } else { $('bmlinkv').focus(); $('bmlinkv').select(); } }; }
+  $('bback').onclick = () => renderBots(); for (const k of ['w', 'b']) $('bm' + k).onchange = ev => { BMF[k] = +ev.target.value; BMF.room = null; botPair(); };
+  $('bmswap').onclick = () => { const t = BMF.w; BMF.w = BMF.b; BMF.b = t; BMF.room = null; botPair(); }; $('bmtc').oninput = ev => { BMF.tc = +ev.target.value * 60; $('bmtcv').textContent = ev.target.value; }; $('bmtc').onchange = () => { if (BMF.room) { BMF.room = null; botPair(); } };
   panel.querySelectorAll('#bmsp button').forEach(b => b.onclick = () => { BMF.fast = b.dataset.v === '1'; botPair(); }); $('bmgo').onclick = () => botMatch(by(BMF.w), by(BMF.b), BMF.tc, BMF.fast);
 }
-function matchLeave() { const M = BM; if (!M) return; BM = null; clearInterval(M.tick); for (const id of ['rtop', 'rbot']) { const d = $(id); if (d) d.remove(); } Engine.cancelTag('room'); Engine.cancelTag('bot'); }
+function matchLeave() { const M = BM; if (!M) return; BM = null; if (M.room && !M.room.ended && !M.room.dead) rpc('chess_room_end', { p_code: M.room.code, p_tok: M.room.tok, p_result: M.result || '1/2-1/2 being stopped early' }).catch(() => {}); clearInterval(M.pushT); clearInterval(M.tick); for (const id of ['rtop', 'rbot']) { const d = $(id); if (d) d.remove(); } Engine.cancelTag('room'); Engine.cancelTag('bot'); }
 function botMatch(W, B, tc, fast) {
-  if (!W || !B) return botPair(); roomLeave(); view = 'botmatch'; const my = ++token; Engine.cancelAll(); G.interactive = false; G.onMove = null; showBoard(true); $('evalbar').style.display = ''; $('evalbar').style.visibility = ''; setBar(null); scrollTo(0, 0);
-  const M = BM = { my, src: { w: W, b: B }, bots: { w: Object.assign({}, W, { tcPlay: tc }), b: Object.assign({}, B, { tcPlay: tc }) }, tc, fast: !!fast, start: STARTFEN, fens: [STARTFEN], ucis: [], sans: [], ev: [], cls: [], ms: { w: tc * 1000, b: tc * 1000 }, at: performance.now(), shown: {}, seen: {}, result: null, html: '', posKey: '' };
+  if (!W || !B) return botPair(); roomLeave(); $('turnline').textContent = ''; view = 'botmatch'; const my = ++token; Engine.cancelAll(); G.interactive = false; G.onMove = null; showBoard(true); $('evalbar').style.display = ''; $('evalbar').style.visibility = ''; setBar(null); scrollTo(0, 0);
+  const M = BM = { my, src: { w: W, b: B }, bots: { w: Object.assign({}, W, { tcPlay: tc }), b: Object.assign({}, B, { tcPlay: tc }) }, tc, fast: !!fast, start: STARTFEN, fens: [STARTFEN], ucis: [], sans: [], ev: [], cls: [], ms: { w: tc * 1000, b: tc * 1000 }, clk: [], at: performance.now(), shown: {}, seen: {}, result: null, resMove: false, html: '', posKey: '', room: null, linkMsg: '' };
+  if (BMF.room && BMF.room.w === W.id && BMF.room.b === B.id && BMF.room.tc === tc) M.room = BMF.room; BMF.room = null; M.pushT = setInterval(matchPush, 1500);
   M.seen[STARTFEN.split(' ').slice(0, 4).join(' ')] = 1; M.tick = setInterval(matchTick, 200); matchRender(); matchRun();
 }
 const mTurn = () => BM.fens[BM.fens.length - 1].split(' ')[1];
 const mLeft = side => { const M = BM; if (M.result || M.fast || mTurn() !== side) return M.ms[side]; let v = Math.max(0, M.ms[side] - (performance.now() - M.at)); const key = side + M.ucis.length, s = M.shown[key]; if (s != null && v > s) v = s; M.shown = { [key]: v }; return v; };
 const mBare = (fen, side) => { const p = fen.split(' ')[0].replace(/[^a-zA-Z]/g, '').split('').filter(ch => (ch === ch.toUpperCase()) === (side === 'w') && ch.toLowerCase() !== 'k'); return !p.length || (p.length === 1 && /[nb]/i.test(p[0])); };   // a lone king, or king and one minor piece: cannot give mate
-function matchFlag(side) { const M = BM; if (!M || M.result) return; M.ms[side] = 0; const opp = side === 'w' ? 'b' : 'w'; M.result = mBare(M.fens[M.fens.length - 1], opp) ? '1/2-1/2 time against a bare king' : (side === 'w' ? '0-1' : '1-0') + ' time'; Engine.cancelTag('bot'); sfx('end'); M.html = ''; matchRender(); }
+function matchFlag(side) { const M = BM; if (!M || M.result) return; M.ms[side] = 0; const opp = side === 'w' ? 'b' : 'w'; M.result = mBare(M.fens[M.fens.length - 1], opp) ? '1/2-1/2 time against a bare king' : (side === 'w' ? '0-1' : '1-0') + ' time'; Engine.cancelTag('bot'); sfx('end'); M.html = ''; matchRender(); matchPush(); }
 function matchTick() { const M = BM; if (!M || view !== 'botmatch') return; for (const [id, side] of [['rct', 'b'], ['rcb', 'w']]) { const el = $(id); if (el) { const t = rFmt(mLeft(side)), on = !M.result && mTurn() === side; if (el.textContent !== t) el.textContent = t; if (el.classList.contains('on') !== on) el.classList.toggle('on', on); } }
   if (!M.result && !M.fast && mLeft(mTurn()) <= 0) matchFlag(mTurn()); }
 async function matchRun() {
   const M = BM; if (!M || M.running) return; M.running = true;
   while (BM === M && !M.result && token === M.my) {
     const n = M.ucis.length, f = M.fens[n], side = f.split(' ')[1], opp = side === 'w' ? 'b' : 'w', t0 = performance.now(); M.at = t0;
-    let r = null; try { r = await personaPick(f, M.bots[side], n, M.ucis[n - 1], M.ms[side] / 1000, M.ms[opp] / 1000); } catch (x) {} if (BM !== M || M.result) break;
+    let r = null; try { r = await personaPick(f, M.bots[side], n, M.ucis[n - 1], M.ms[side] / 1000, M.ms[opp] / 1000, k => M.seen[k] || 0); } catch (x) {} if (BM !== M || M.result) break;
     RU.setFen(f); const legal = RU.legalList(); let uci = r && r.uci, m = legal.find(x => x.uci === uci); if (!m) m = legal[0]; if (!m) break; uci = m.uci;
     const think = Math.max(.2, r && r.think ? r.think : 1) * 1000;
     while (BM === M && !M.result && !M.fast && performance.now() - t0 < think) await sleep(60); if (BM !== M || M.result) break;
     const spent = M.fast ? think : Math.max(think, performance.now() - t0); if (spent >= M.ms[side]) { matchFlag(side); break; } M.ms[side] -= spent;
-    const f2 = after(f, uci); M.ucis.push(uci); M.sans.push(m.san); M.fens.push(f2); M.at = performance.now(); sfx(/x/.test(m.san) ? 'capture' : 'move');
+    const f2 = after(f, uci); M.ucis.push(uci); M.sans.push(m.san); M.fens.push(f2); M.clk.push([M.ms.w, M.ms.b]); M.at = performance.now(); sfx(/x/.test(m.san) ? 'capture' : 'move');
     RU.setFen(f2); const none = !RU.legalList().length, key = f2.split(' ').slice(0, 4).join(' '); M.seen[key] = (M.seen[key] || 0) + 1;
     if (none) M.result = RU.inCheck() ? (side === 'w' ? '1-0' : '0-1') + ' checkmate' : '1/2-1/2 stalemate'; else if (M.seen[key] >= 3) M.result = '1/2-1/2 repetition'; else if (+f2.split(' ')[4] >= 100) M.result = '1/2-1/2 the fifty-move rule';
     else if (mBare(f2, 'w') && mBare(f2, 'b')) M.result = '1/2-1/2 insufficient material'; else if (M.ucis.length >= 500) M.result = '1/2-1/2 the move limit';
-    if (M.result) sfx('end'); M.html = ''; matchRender(); if (M.fast && !M.result) await sleep(350);
+    if (M.result) { M.resMove = true; sfx('end'); } M.html = ''; matchRender(); matchPush(); if (M.fast && !M.result) await sleep(350);
   }
   M.running = false;
 }
@@ -3752,17 +3817,21 @@ function matchRender() {
   const c = n ? M.cls[n - 1] : null, key = f + '|' + (c || '');
   if (M.posKey !== key) { M.posKey = key; setPos(f, { flip: false, last: u ? [u.slice(0, 2), u.slice(2, 4)] : [], badge: c ? bdgOf(c, rankOf(M.ev[n - 1], u), SQI(u.slice(2, 4))) : null }); }
   const ev = M.ev[n]; if (ev && typeof ev === 'object') setBar(ev, turn); G.interactive = false; matchBars();
-  const nm = s => M.bots[s].name, res = M.result ? (() => { const [a, ...b] = M.result.split(' '), why = b.join(' '); return a === '1/2-1/2' ? 'Draw by ' + why : nm(a === '1-0' ? 'w' : 'b') + ' won ' + (why === 'time' ? 'on time' : 'by ' + why); })() : null;
+  const nm = s => M.bots[s].name, res = M.result ? matchResTxt(M.result, nm('w'), nm('b')) : null, RL = M.room;
   const pill = i => { if (!M.cls[i]) return '<i class="pend">…</i>'; const r = rankOf(M.ev[i], M.ucis[i]); return cbadge(M.cls[i]) + (M.cls[i] !== 'book' && r != null ? '<small>#' + rankTxt(r) + '</small>' : ''); };
   const cell = i => i >= n ? '<span></span>' : '<span class="wm' + (i === n - 1 ? ' on' : '') + '">' + esc(M.sans[i]) + ' ' + pill(i) + '</span>'; let ml = ''; for (let r = 0; r * 2 < n; r++) ml += '<span class="n">' + (r + 1) + '.</span>' + cell(r * 2) + cell(r * 2 + 1);
   const html = '<div class="row"><button class="btn" id="bback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><span class="grow wsd"><b>' + esc(res || nm(turn) + ' is thinking') + '</b><small>' + (M.result ? Math.ceil(n / 2) + ' moves' : 'Bot against bot') + '</small></span></div>' +
     (M.result ? '' : '<div class="row"><button class="btn grow" id="bmfast">' + (M.fast ? 'Back to real time' : 'Fast forward') + '</button><button class="btn warn" id="bmstop">Stop</button></div>') +
+    (RL ? '<div class="card" style="display:grid;gap:8px"><div class="blink"><span><b>Link to watch</b><small>' + (RL.dead ? 'This link stopped updating. The match carries on here.' : RL.off ? 'Connection lost. Moves will be sent when it is back.' : 'Anyone who opens it sees this match live, with the eval bar and move ratings') + '</small></span><button class="btn go" id="bmcopy">Copy</button></div><input class="fen" id="bmlinkv" readonly value="' + esc(roomLink(RL.code, 'watch')) + '"></div>'
+      : !M.result ? '<button class="btn" id="bmlink"' + (M.linkBusy ? ' disabled' : '') + '>' + (M.linkBusy ? 'Making the link…' : 'Get a link so friends can watch') + '</button>' + (M.linkMsg ? '<div class="mut">' + esc(M.linkMsg) + '</div>' : '') : '') +
     '<div class="card wml">' + (ml || '<span class="mut" style="grid-column:1/-1">Moves appear here.</span>') + '</div>' +
     (M.result ? '<button class="btn go" id="bmlook">Look through the game</button><div class="row"><button class="btn grow" id="bmre">Rematch</button><button class="btn grow" id="bmnew">Pick other bots</button></div><div class="mut">A rematch swaps the colours.</div>' : '');
   if (html === M.html) return; M.html = html; panel.innerHTML = html; const box = panel.querySelector('.wml'); if (box) box.scrollTop = box.scrollHeight;
   $('bback').onclick = () => botPair();
+  if ($('bmlink')) $('bmlink').onclick = async () => { M.linkBusy = true; M.linkMsg = ''; M.html = ''; matchRender(); const r = await matchRoomMake(M.src.w, M.src.b, M.tc); if (BM !== M) return; M.linkBusy = false; if (typeof r === 'string') M.linkMsg = r; else { M.room = r; matchPush(); } M.html = ''; matchRender(); };
+  if ($('bmcopy')) { $('bmlinkv').onclick = ev => ev.target.select(); $('bmcopy').onclick = async () => { let ok = false; try { await navigator.clipboard.writeText(roomLink(RL.code, 'watch')); ok = true; } catch (x) {} if (ok) { $('bmcopy').textContent = 'Copied'; toast('Watch link copied', 'Send it to anyone who should watch.', true); } else { $('bmlinkv').focus(); $('bmlinkv').select(); } }; }
   if ($('bmfast')) $('bmfast').onclick = () => { M.fast = !M.fast; BMF.fast = M.fast; M.at = performance.now(); M.shown = {}; M.html = ''; matchRender(); };
-  if ($('bmstop')) $('bmstop').onclick = ev => { if (!ev.target.dataset.sure) { ev.target.dataset.sure = 1; ev.target.textContent = 'Tap again to stop'; return; } M.result = '1/2-1/2 being stopped early'; Engine.cancelTag('bot'); M.html = ''; matchRender(); };
+  if ($('bmstop')) $('bmstop').onclick = ev => { if (!ev.target.dataset.sure) { ev.target.dataset.sure = 1; ev.target.textContent = 'Tap again to stop'; return; } M.result = '1/2-1/2 being stopped early'; Engine.cancelTag('bot'); M.html = ''; matchRender(); matchPush(); };
   if ($('bmlook')) $('bmlook').onclick = () => { const mv = M.ucis.slice(); matchLeave(); AN = { start: STARTFEN, moves: mv, flip: false, k: mv.length }; go('analyze'); };
   if ($('bmre')) $('bmre').onclick = () => { const t = BMF.w; BMF.w = BMF.b; BMF.b = t; botMatch(M.src.b, M.src.w, M.tc, BMF.fast); }; if ($('bmnew')) $('bmnew').onclick = () => botPair();
 }
@@ -3831,7 +3900,7 @@ function fx(k) {           // called for every sound cue, even when sound is off
 }
 
 fxInit();
-if (new URLSearchParams(location.search).get('t')) window.__bk = () => ({ BK, BDECK, PZ, G, PS }); window.__t = { view: () => view, ED: () => ED, AN: () => AN, editFen: () => editFen(), go, ANEV: () => ANEV, renderAnalyze: () => renderAnalyze(), ccHome, ccNotes, roomHome, roomOpen, RM: () => RM, renderBots, botFromPlayer, botCustom, personaPick, botPair, botMatch, botMake, botList, BM: () => BM, STOCK: () => STOCK, BOTS: () => BOTS, PL: () => PL, analyse: (f, ms, mpv) => Engine.analyse(f, ms, null, { multipv: mpv }), parseFen, shareReview, importGame: (t, m) => importGame(t, m), RV: () => RV, GAMES: () => GAMES, openReview: g => openReview(g), CC: () => CC, MYGAMES: () => MYGAMES, REVIEWS: () => REVIEWS }; window.__wl = () => WL; window.__ocr = { ocrWorker, ocrName, wCrops, wCropV, wWhoParse, wClockSecs, ocrDigits, wLastMover, wSame, wPlausible, wOdd }; window.__sc = { scDetect, scRead, scLearn, scLoad, scVideo, scSquares, get T() { return SCT; } }; window.__an = f => { AN = { start: f, moves: [], flip: false }; go('analyze'); };
+if (new URLSearchParams(location.search).get('t')) window.__bk = () => ({ BK, BDECK, PZ, G, PS }); window.__t = { view: () => view, ED: () => ED, AN: () => AN, editFen: () => editFen(), go, ANEV: () => ANEV, renderAnalyze: () => renderAnalyze(), ccHome, ccNotes, roomHome, roomOpen, RM: () => RM, renderBots, botFromPlayer, botCustom, personaPick, botPair, botMatch, botMake, botList, BM: () => BM, STOCK: () => STOCK, BOTS: () => BOTS, PL: () => PL, analyse: (f, ms, mpv) => Engine.analyse(f, ms, null, { multipv: mpv }), parseFen, shareReview, importGame: (t, m) => importGame(t, m), RV: () => RV, reviewScore, GAMES: () => GAMES, openReview: g => openReview(g), CC: () => CC, MYGAMES: () => MYGAMES, REVIEWS: () => REVIEWS }; window.__wl = () => WL; window.__ocr = { ocrWorker, ocrName, wCrops, wCropV, wWhoParse, wClockSecs, ocrDigits, wLastMover, wSame, wPlausible, wOdd }; window.__sc = { scDetect, scRead, scLearn, scLoad, scVideo, scSquares, get T() { return SCT; } }; window.__an = f => { AN = { start: f, moves: [], flip: false }; go('analyze'); };
 go('drill');
 }
 </script>
