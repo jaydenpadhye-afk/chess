@@ -479,6 +479,11 @@ html.light .idea{background:#edf6ea;border:1px solid #cfe3c8;color:var(--ink)}
 .card .av.inv{background:var(--ink);color:var(--bg2)}
 .botc{display:grid;gap:10px}.botrep{line-height:1.5;font-size:13px}
 .tabs button{white-space:nowrap}
+/* five tabs on a phone: each as wide as its word, smaller letters; if they still do not fit, the row can be pushed sideways */
+@media(max-width:699px){.tabs{overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}.tabs button{flex:1 0 auto}}
+@media(max-width:440px){.tabs{gap:0}.tabs button{padding-left:3px;padding-right:3px;font-size:11.5px;letter-spacing:.4px}html.light .tabs button{font-size:13.5px}}
+@media(max-width:365px){.tabs button{font-size:11px;letter-spacing:.2px}html.light .tabs button{font-size:13px}}
+@media(max-width:340px){.tabs button{padding-left:2px;padding-right:2px;font-size:10.5px;letter-spacing:0}html.light .tabs button{font-size:12.5px}}
 
 /* games joined with a code */
 .rname{display:flex;align-items:center;gap:8px;padding:4px 2px;min-height:38px}.rname b{font-size:15px}.rname .wrt{color:var(--mut);font-size:13px}.rname .wav{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:var(--track);color:var(--mut);flex:0 0 auto}.rname .wav svg{width:20px;height:20px;fill:currentColor}.rname .wav.b{background:var(--ink);color:var(--bg2)}
@@ -508,7 +513,7 @@ html.light .idea{background:#edf6ea;border:1px solid #cfe3c8;color:var(--ink)}
 <div class="top"><div class="in">
   <div class="logo" id="logo"></div><div class="brand">chess<span>.fun</span></div>
   <div class="eng" id="eng"><i></i><span>Starting engine…</span></div><button id="themeb" aria-label="Switch between light and dark" title="Light / dark"></button>
-  <div class="tabs" id="tabs"><button data-t="drill">Training</button><button data-t="analyze">Analyze</button><button data-t="stats">Stats</button><button data-t="bots">Make a Bot</button></div>
+  <div class="tabs" id="tabs"><button data-t="drill">Training</button><button data-t="analyze">Analyze</button><button data-t="stats">Stats</button><button data-t="bots">Make a Bot</button><button data-t="claudefish" data-href="../claudefish/" role="link">Claudefish</button></div>
 </div></div>
 <main id="main" class="two">
   <section id="boardsec">
@@ -518,7 +523,7 @@ html.light .idea{background:#edf6ea;border:1px solid #cfe3c8;color:var(--ink)}
   </section>
   <section class="panel" id="panel" aria-live="polite"></section>
 </main>
-<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 57</div><div id="ver" title="chess.fun version">v57</div>
+<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 58</div><div id="ver" title="chess.fun version">v58</div>
 <div id="ghost"></div>
 <script>
 function makeEngine(){
@@ -1199,7 +1204,7 @@ function go(t) {
   scrollTo(0, 0);
 }
 function showBoard(on) { $('boardsec').style.display = on ? '' : 'none'; $('main').classList.toggle('two', on); }
-document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => go(b.dataset.t));
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => b.dataset.href ? location.assign(b.dataset.href) : go(b.dataset.t));
 
 
 /* ---------- chess.com account: public games by username, background reviews, personal notes ---------- */
