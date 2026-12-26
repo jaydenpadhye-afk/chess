@@ -2745,11 +2745,12 @@ function scRead(cv, T, box0, noFlip) {                                 // return
   const box = box0 || scDetect(cv); if (!box) return null; const sq = scSquares(cv, box); if (!T) T = scPick(sq); if (!T) return null;
   const ens = sq.map(s => s.en).sort((a, b) => a - b), cut = Math.max(8, Math.min(16, .22 * ens[63])), mid = (T.lw + T.lb) / 2, tm = scMaps(T);
   const arr = Array(64).fill(''); let low = 0, csum = 0, cn = 0; const kq = { w: [], b: [] }, alt = {};
-  sq.forEach((s, i) => { if (s.en < cut) return; let white = s.lum > mid, bk = '', bv = -1, sv = -1;
+  sq.forEach((s, i) => { if (s.en < cut / 2) return; const faint = s.en < cut; let white = s.lum > mid, bk = '', bv = -1, sv = -1;
     const pick = col => { let k = '', v1 = -1, v2 = -1; for (const p of 'pnbrqk') { const v = scCos(s.e, tm[col + p]); if (v > v1) { v2 = v1; v1 = v; k = p; } else if (v > v2) v2 = v; } return [k, v1, v2]; };
     if (T.l && Math.abs(s.lum - mid) < .3 * (T.lw - T.lb)) { const W = pick('w'), B = pick('b');          // brightness is unclear: go by which colour's own piece it looks most like
       white = Math.abs(s.lum - T.l['w' + W[0]]) - .5 * 255 * (W[1] - B[1]) < Math.abs(s.lum - T.l['b' + B[0]]); }
     [bk, bv, sv] = pick(white ? 'w' : 'b');
+    if (faint && bv < .75) return;                       // a faint mark counts only if it clearly has a piece's shape: in a low-quality video a dark pawn on a dark square is that faint, and used to be lost without a word
     kq[white ? 'w' : 'b'].push([(7 - (i >> 3)) * 8 + (i & 7), scCos(s.e, tm[(white ? 'w' : 'b') + 'k']), scCos(s.e, tm[(white ? 'w' : 'b') + 'q'])]);
     if (bv < (T.l && T.taught ? .6 : .42)) return; csum += bv; cn++; if (bv - sv < .03 || bv < .55) low++; const r = i >> 3, f = i & 7; arr[(7 - r) * 8 + f] = white ? bk.toUpperCase() : bk;
     { const c = white ? 'w' : 'b', o = {}; for (const p of 'pnbrqk') o[p] = scCos(s.e, tm[c + p]); alt[(7 - r) * 8 + f] = o; } });
@@ -2771,6 +2772,12 @@ function scRead(cv, T, box0, noFlip) {                                 // return
     if (P.length && p.length) sc += av(p) - av(P); if (K.length && k.length) sc += .4 * (k[0] - K[0]);
     if (sc < 0) { arr.reverse(); flipped = true; } }
   return { arr, low, flipped, box, T, conf: cn ? csum / cn : 0, n: arr.filter(Boolean).length };
+}
+/* what a reading holds, in words a person can check against the picture at a glance: a missed or made-up piece shows as one side being ahead */
+function scCount(arr) {
+  const n = p => arr.filter(x => x === p).length, w = arr.filter(p => p && p === p.toUpperCase()).length, b = arr.filter(Boolean).length - w;
+  const lead = 9 * (n('Q') - n('q')) + 5 * (n('R') - n('r')) + 3 * (n('B') - n('b') + n('N') - n('n')) + n('P') - n('p');
+  return { text: w + ' white, ' + b + ' black', more: !lead ? '' : (lead > 0 ? 'White' : 'Black') + (Math.abs(lead) === 1 && Math.abs(n('P') - n('p')) === 1 ? ' is a pawn up' : ' has more material') };
 }
 function scLearn(cv) {                                   // a screenshot of the starting position teaches a new piece style
   const box = scDetect(cv); if (!box) return 'I couldn’t find a chess board in that picture.';
@@ -2795,7 +2802,8 @@ async function scanFile(f) {                              // a screenshot from t
   try { const R = scRead(await scLoad(f), null); if (!R) return say('I couldn’t find a chess board in that picture. Try a screenshot where the whole board is visible.');
     if (!R.n) return say('I found a board but no pieces on it.');
     startEdit('8/8/8/8/8/8/8/8 w - - 0 1'); ED.arr = R.arr; ED.scan = true; ED.piece = 'm'; AN.flip = R.flipped;
-    ED.note = 'Read ' + R.n + ' pieces' + (R.flipped ? ', shown from Black’s side like your picture' : '') + '. Check it, fix anything wrong, pick the side to move, then tap Analyze.';
+    const C = scCount(R.arr);
+    ED.note = 'Read ' + R.n + ' pieces (' + C.text + ')' + (R.flipped ? ', shown from Black’s side like your picture' : '') + '. ' + (C.more ? C.more + ', unless I misread a square. ' : '') + 'Check it, fix anything wrong, pick the side to move, then tap Analyze.';
     drawEdit(); } catch (x) { say('I couldn’t read that picture.'); }
 }
 const dropOK = () => !WL && ['analyze', 'scan', 'edit'].includes(view);
@@ -2883,7 +2891,8 @@ function wReset(arr, turn) {
   if (arr[4] === 'K') { if (arr[7] === 'R') cs += 'K'; if (arr[0] === 'R') cs += 'Q'; } if (arr[60] === 'k') { if (arr[63] === 'r') cs += 'k'; if (arr[56] === 'r') cs += 'q'; }
   W.unsure = P !== startP && !turn; W.fens = [P === startP ? STARTFEN : P + ' ' + (turn || 'w') + ' ' + (cs || '-') + ' - 0 1']; W.ucis = []; W.sans = []; W.ev = []; W.cls = []; W.lastP = P; W.lastO = arr.map(x => x ? (x === x.toUpperCase() ? 'w' : 'b') : '.').join(''); W.pendO = null; W.oc = new Map(); W.over = false; W.miss = 0; W.games++; W.peek = null; W.html = ''; W.plyT = []; W.lines = new Map(); W.failO = null; W.doneT = null; W.shownN = -1; W.lostAt = 0; W.hlSeq = [];
   if (!W.keepNames) { W.nm = {}; W.nameTries = 0; W.spec = null; W.whoTries = 0; W.meSeen = null; W.ck = []; } W.keepNames = false;
-  W.status = P === startP ? 'Board found. Waiting for the first move.' : 'Board found mid-game. Following from here.'; wEval(0); wPaint();
+  const C = scCount(arr);                                  // joining mid-game, nothing checks the reading against the moves played so far: say what was read, so a missed piece is noticed
+  W.status = P === startP ? 'Board found. Waiting for the first move.' : 'Board found mid-game: ' + C.text + ' pieces' + (C.more ? ' (' + C.more + ')' : '') + '. Following from here.'; wEval(0); wPaint();
   if (W.unsureStyle && P !== startP) toast('Unfamiliar pieces', 'Some may be wrong. Start watching from move 1 once and I’ll learn this site’s pieces.', false);
 }
 function wGap(W, arr, turn, now) {
