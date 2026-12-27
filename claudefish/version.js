@@ -1,3 +1,3 @@
-globalThis.CLAUDEFISH_FILES = '832680756931'; globalThis.CLAUDEFISH_SUMS = {wasm: 'b388342f69ca', net: '32f52f7a1fe4'};
+globalThis.CLAUDEFISH_FILES = 'b17faba4309c'; globalThis.CLAUDEFISH_SUMS = {wasm: '9b7dd88fcc49', net: '32f52f7a1fe4'};
 
 globalThis.CLAUDEFISH_SITE = {"name": "chess.fun", "back": "../drills/"};
