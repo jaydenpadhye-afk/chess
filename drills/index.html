@@ -518,7 +518,7 @@ html.light .idea{background:#edf6ea;border:1px solid #cfe3c8;color:var(--ink)}
   </section>
   <section class="panel" id="panel" aria-live="polite"></section>
 </main>
-<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 57</div><div id="ver" title="chess.fun version">v57</div>
+<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 59</div><div id="ver" title="chess.fun version">v59</div>
 <div id="ghost"></div>
 <script>
 function makeEngine(){
@@ -3448,17 +3448,20 @@ async function personaPick(fen, P, ply, prevU, clockLeft, oppLeft, seenFn) {
   if (L[0].mate != null && L[0].mate > 0 && L[0].mate <= 2) return { uci: L[0].u, think: cap(tBase('quick')), why: 'mate' };
   const pool = LS[ph] && LS[ph].length ? LS[ph] : LS.m; let target = pick(pool); if (P.wild && target < 3 && Math.random() < .35) target = 2 + Math.random() * 4;          // a trickster often prefers a surprising second choice
   // a serious mistake (12+ points of winning chances) happens no more often than is normal at this rating, however the measurement came out
-  const capLoss = Math.max(12, Math.min(45, 45 - (P.elo - 600) * .02));          // the worst slip this bot makes on purpose: a 2200 makes positional slips, a 900 can drop a piece
+  // (a copied player with enough checked moves is the exception: their own measured record is the truth, so it is used as it is)
+  const own = !!P.loss && ['o', 'm', 'e'].reduce((a, k) => a + (P.loss[k] || []).length, 0) >= 80;
+  const capLoss = Math.max(own ? 25 : 12, Math.min(45, 45 - (P.elo - 600) * .02));          // the worst slip this bot makes on purpose: a 2200 makes positional slips, a 900 can drop a piece
   if (target > capLoss) target = capLoss;
   let best = null; const big = pool.filter(x => x >= 12).length / pool.length, usual = Math.min(.3, Math.max(.004, Math.min(.25, .25 * Math.exp(-(P.elo - 600) / 500))) * (P.loss ? 1 : P.tm || 1));
-  if (target >= 12 && big > usual && Math.random() > usual / big) { const small = pool.filter(x => x < 12); target = small.length ? pick(small) : 0; }
+  if (!own && target >= 12 && big > usual && Math.random() > usual / big) { const small = pool.filter(x => x < 12); target = small.length ? pick(small) : 0; }
   // and it is not a piece simply left to be taken: that is allowed only as often as players of this rating really do it
   const bd = parseFen(fen), V = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }, val = p => p ? V[p.toLowerCase()] : 0, lineOf = u => lines.find(x => x.pv[0] === u);
   const hangsPv = pv => { if (!pv || pv.length < 2) return false; const f0 = SQI(pv[0].slice(0, 2)), t0 = SQI(pv[0].slice(2, 4)), f1 = SQI(pv[1].slice(0, 2)), t1 = SQI(pv[1].slice(2, 4));
     const mine = p => p && (p === p.toUpperCase()) === (fen.split(' ')[1] === 'w'), victim = t1 === t0 ? bd[f0] : (mine(bd[t1]) && t1 !== f0 ? bd[t1] : null); if (!victim) return false;
     const back = pv[2] && SQI(pv[2].slice(2, 4)) === t1 ? val(bd[f1]) : 0; return val(victim) - back - val(bd[t0]) >= 2; }, hangs = c => hangsPv(lineOf(c.u).pv);
   const okHang = Math.random() < Math.max(0, Math.min(.5, .5 * Math.exp(-(P.elo - 400) / 350)));
-  const ranked = []; for (const c of L) { if (c.loss >= 6 && !okHang && hangs(c)) continue; ranked.push({ d: Math.abs(c.loss - target) - 2.2 * Math.log(bias(c.u)) + (seenFn && bw >= 48 && seenFn(after(fen, c.u).split(' ').slice(0, 4).join(' ')) ? 40 : 0), c }); }          // when better, it does not walk back into a position the game has already had ranked.sort((a, b) => a.d - b.d);
+  const ranked = []; for (const c of L) { if (c.loss >= 6 && !okHang && hangs(c)) continue; ranked.push({ d: Math.abs(c.loss - target) - 2.2 * Math.log(bias(c.u)) + (seenFn && bw >= 48 && seenFn(after(fen, c.u).split(' ').slice(0, 4).join(' ')) ? 40 : 0), c }); }          // when better, it does not walk back into a position the game has already had
+  ranked.sort((a, b) => a.d - b.d);
   // second look: the chosen move is checked on its own. If it turns out to lose far more than intended, it is dropped for the next choice (and finally for the engine's best move)
   for (const x of ranked.slice(0, 2)) { if (x.c === L[0] && x.c.loss === 0) { best = x; break; } const post = await Engine.analyse(after(fen, x.c.u), 420, null, { tag: 'bot' }); if (!post) { best = x; break; }
     const real = Math.max(0, bw - (100 - winp(post.score))); x.c.real = real; if (real <= capLoss + 8 && (real <= Math.max(target, x.c.loss) + 7 || target >= 12)) { best = x; break; } }
@@ -3726,6 +3729,15 @@ function roomChallenge(P, human, iPlay, tc, stay) {                 // a code fo
 }
 function roomHash() { const m = /^#room=([A-HJ-NP-Z2-9]{6})(?:&(play|watch))?$/i.exec(location.hash); if (m) roomOpen(m[1].toUpperCase(), false, m[2] ? m[2].toLowerCase() : null); }
 addEventListener('load', () => setTimeout(roomHash, 350)); addEventListener('hashchange', roomHash);
+/* a link that opens Make a Bot with a chess.com player already looked up: #bot=username */
+async function botHash() {
+  const m = /^#bot=([A-Za-z0-9_-]{3,25})$/.exec(location.hash); if (!m) return; const u = m[1].toLowerCase(); go('bots');
+  const have = BOTS.find(b => b.kind === 'player' && b.user.toLowerCase() === u && !b.peak); if (have) return botPage(have);
+  botMake('Finding ' + m[1] + ' on chess.com…'); const my = token; let p, st = {};
+  try { p = await ccGet('player/' + u); } catch (e) { if (my === token && view === 'botmake') botMake(e.message === '404' ? 'chess.com has no player called “' + m[1] + '”.' : 'I couldn’t reach chess.com. Check your internet and try again.'); return; }
+  try { st = await ccGet('player/' + u + '/stats'); } catch (e) {} if (my === token && view === 'botmake') botFound(u, p, st);
+}
+addEventListener('load', () => setTimeout(botHash, 350)); addEventListener('hashchange', botHash);
 
 /* ================= two bots against each other, played out on this device ================= */
 const STOCK = [[600, 'Beginner', 'often'], [1000, 'Casual', 'some'], [1400, 'Club', 'some'], [1800, 'Expert', 'rare'], [2300, 'Master', 'rare']].map((x, i) => { const P = botCustom({ name: x[1] + ' ' + x[0], elo: x[0], style: 'bal', mist: x[2], speed: 'normal', w: 'any', e4: 'any', d4: 'any' }); P.id = -1 - i; P.stock = true; return P; });
