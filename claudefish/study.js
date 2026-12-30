@@ -20,7 +20,7 @@ function prepare(g, onProgress = () => {}) {
   let j = jobs.get(g.id);
   if (!j && !renew.has(g.id)) { if (ready.has(g.id)) return Promise.resolve(ready.get(g.id)); if (g.data) return stored(g).catch(e => { console.warn(e); renew.add(g.id); return prepare(g, onProgress); }); }
   if (!j) { j = {id: g.id, g, tell: new Set(), aside: false}; j.done = new Promise((ok, no) => Object.assign(j, {ok, no})); j.done.catch(() => {}); jobs.set(g.id, j); }
-  j.tell.add(onProgress); if (working === j) return j.done; const at = queue.indexOf(j); if (at >= 0) queue.splice(at, 1); queue.unshift(j);
+  Engine.drop('auto'); j.tell.add(onProgress); if (working === j) return j.done; const at = queue.indexOf(j); if (at >= 0) queue.splice(at, 1); queue.unshift(j);
   if (working) { working.aside = true; Engine.drop('review' + working.id); } else work(); return j.done;
 }
 async function work() {
@@ -31,15 +31,20 @@ async function make(j) {
   Engine.grow(4); const from = part && part < 1 ? 0.25 : 0, rating = (g.me && g[g.me].rating) || Store.profile.rating, rev = await Review.run(gameOf(g), {depth: Store.get('depth'), rating, onProgress: x => onProgress(from + (1 - from) * x, ''), group: 'review' + id});
   if (!Store.games.has(id)) throw unwanted(); ready.set(id, rev); renew.delete(id); keep(g, rev); return rev;  // a game that was deleted meanwhile stays deleted
 }
+// The same without anybody waiting (auto.js): how many positions to practice came of it, or -1 when the player was faster
+async function byItself(g, group) {
+  const rev = await Review.run(gameOf(g), {depth: Store.get('depth'), rating: g[g.me].rating || Store.profile.rating, group, rank: 3}), here = Store.games.get(g.id); if (!here || here.acc) return -1;
+  keep(here, rev, true); return (here.drills || []).length;
+}
 // What stays with the game: the engine's findings, accuracy, skills and the positions to practice
-function keep(g, rev) {
+function keep(g, rev, alone = false) {
   const now = Store.games.get(g.id) || g, first = !now.acc, me = g.me, out = {data: Review.pack(rev), acc: {w: rev.sides.w.accuracy, b: rev.sides.b.accuracy}, rating: {w: rev.sides.w.rating, b: rev.sides.b.rating}, opening: rev.opening || g.opening || ''};
   if (me) {
     const old = new Map((now.drills || []).map(d => [d.ply, d])); out.drills = rev.moves.map((_, i) => i).filter(i => rev.pos[i].turn === me && ['mistake', 'miss', 'blunder'].includes(rev.names[i]) && rev.weights[i].before > 0.12).map(i => old.get(i) || {ply: i, theme: Coach.trouble(rev, i).theme, group: groupOf(rev, i), cls: rev.names[i], box: 0, due: Date.now()});
     if (first) { out.skills = learnt(skillsOf(rev, me), g[me].rating || Store.profile.rating); Store.saveProfile(); }
     const k = Coach.praise(rev, me); if (k >= 0) { const word = cap(Coach.WORD[rev.moves[k].piece.toLowerCase()]); out.star = {ply: k, cls: rev.names[k], what: rev.names[k] === 'brilliant' ? word + ' Sacrifice' : word + ' Move'}; }
   }
-  for (const x of new Set([g, now])) { delete x.star; Object.assign(x, out); } Store.saveGame(now); if (first) Store.active('review'); else globalThis.Awards?.check();
+  for (const x of new Set([g, now])) { delete x.star; Object.assign(x, out); if (alone) x.alone = true; } Store.saveGame(now); if (first && !alone) Store.active('review'); else globalThis.Awards?.check();
 }
 // The four skills in one game: {accuracy, moves, faint}. Moves in a game that is decided anyway say little: they only count if there are no others, and then less (faint). A few moves say little, too, so the accuracy of the whole game counts like PRIOR moves.
 // PAR sets the skills level, for open games and for decided ones: a usual player of a rating gets about that rating in each of them (measured on 58 players in 29 games).
@@ -76,6 +81,7 @@ let spot = null;  // where the player left a report, to come back to the same pl
 const FIRST = ['brilliant', 'great', 'tricky', 'best', 'mistake', 'miss', 'blunder'], EVERY = ['brilliant', 'great', 'tricky', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
 screens.report = (root, args) => {
   const {id} = args, g = Store.games.get(id); if (!g) { setTimeout(() => go('home')); return; } let gone = false, wide = false; const back = spot?.id === id ? spot : null, body = h('div', {class: 'wrap report'}), start = h('button', {class: 'go', disabled: true, onclick: () => go('review', {id, ply: 0})}, 'Start Review');
+  if (g.alone) { delete g.alone; Store.saveGame(g); Store.active('review'); }  // reviewed by itself: it counts from the moment the player looks at it
   if (back) args.top = back.top; spot = null; globalThis.Openings?.ready().catch(() => {}); root.append(header('Game Review', {left: 'close', onLeft: () => { UI.goBack(x => !['home', 'games', 'stats', 'profile'].includes(x[0])); spot = null; }, right: [['lens', 'Analysis Board', () => go('analysis', {...gameOf(g), flip: g.me === 'b'})], ['gear', 'Settings', () => menu(g)]]}), h('div', {class: 'scroll'}, body), h('footer', {class: 'foot'}, h('div', {class: 'wrap'}, start)));
   const coach = talk('Let me look at your game…'), fill = h('i'), text = h('p', {class: 'note', style: 'text-align:center;margin-top:10px'}); const wait = [coach, h('div', {class: 'progress', role: 'progressbar', 'aria-label': 'Review'}, fill), text]; if (renew.has(id) || (!ready.has(id) && !g.data)) body.append(...wait);
   (async () => {
@@ -387,5 +393,5 @@ function trend(list) {
   const e = art(`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Accuracy of the last ${list.length} games, from ${list[0].value.toFixed(1)} to ${list[last].value.toFixed(1)}">${ticks.map(t => `<path d="M${L} ${y(t)}H${W}" stroke="#4a4743"/><text x="${L - 6}" y="${y(t) + 4}" text-anchor="end" font-size="11.5" fill="#9a9895" font-family="system-ui">${t}</text>`).join('')}<path d="M${list.map((p, i) => `${x(i).toFixed(1)} ${y(p.value).toFixed(1)}`).join('L')}" fill="none" stroke="#81b64c" stroke-width="2.4" stroke-linejoin="round"/>${list.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.value).toFixed(1)}" r="${i === last ? 5 : 3.6}" fill="#81b64c" stroke="#292624" stroke-width="1.6"/>`).join('')}<text x="${x(last) + 9}" y="${y(list[last].value) + 4.5}" font-size="13" font-weight="700" fill="#fff" font-family="system-ui">${list[last].value.toFixed(1)}</text></svg>`);
   e.style.cursor = 'pointer'; e.addEventListener('click', ev => { const r = e.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * W; let b = 0; list.forEach((_, i) => { if (Math.abs(x(i) - px) < Math.abs(x(b) - px)) b = i; }); go('report', {id: list[b].id}); }); return e;
 }
-globalThis.Study = {talk, headline, trend, due, prepare, settled, quiz, warm, cardOf, groupOf, THEMES, GROUP, MASTER, boxOf, judge, grade, fallout, merit, nudge, whose, drilled, score, copy, pgnOf, gameOf, lessonCards};
+globalThis.Study = {get busy() { return !!working; }, byItself, talk, headline, trend, due, prepare, settled, quiz, warm, cardOf, groupOf, THEMES, GROUP, MASTER, boxOf, judge, grade, fallout, merit, nudge, whose, drilled, score, copy, pgnOf, gameOf, lessonCards};
 })();
