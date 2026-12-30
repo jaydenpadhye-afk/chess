@@ -32,8 +32,8 @@ async function make(j) {
   if (!Store.games.has(id)) throw unwanted(); ready.set(id, rev); renew.delete(id); keep(g, rev); return rev;  // a game that was deleted meanwhile stays deleted
 }
 // The same without anybody waiting (auto.js): how many positions to practice came of it, or -1 when the player was faster
-async function byItself(g, group) {
-  const rev = await Review.run(gameOf(g), {depth: Store.get('depth'), rating: g[g.me].rating || Store.profile.rating, group, rank: 3}), here = Store.games.get(g.id); if (!here || here.acc) return -1;
+async function byItself(g, group, quick) {
+  const rev = await Review.run(gameOf(g), {depth: quick ? 'fast' : Store.get('depth'), rating: g[g.me].rating || Store.profile.rating, group, rank: 3}), here = Store.games.get(g.id); if (!here || here.acc) return -1;
   keep(here, rev, true); return (here.drills || []).length;
 }
 // What stays with the game: the engine's findings, accuracy, skills and the positions to practice

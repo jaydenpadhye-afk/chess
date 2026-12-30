@@ -465,5 +465,5 @@ const TRAINS = {hanging: 'Hanging piece', unsafe: 'Hanging piece', recapture: 'H
   endgame: 'Endgame', endking: 'Pawn endgame', file: 'Rook endgame', passed: 'Advanced pawn', promotion: 'Promotion', sacrifice: 'Sacrifice'};
 const trains = lesson => lesson === 'mate' ? `Mate in ${rating() < 1000 ? 1 : rating() < 1600 ? 2 : 3}` : TRAINS[lesson] || '';
 const train = (lesson, short) => { const t = trains(lesson); return t ? h('button', {class: 'plain small train', 'aria-label': `${nice(t)} Puzzles`, onclick: () => go('solve', {mode: 'theme', theme: t})}, icon('puzzle'), short ? 'Puzzles' : `${nice(t)} Puzzles`) : null; };
-globalThis.Puzzles = {summary, load, train, daily: dailyOf, themes: () => load().then(() => themeList().map(t => t.name)), themeNote: t => IDEA[t] || ''};
+globalThis.Puzzles = {summary, load, train, trains, nice, daily: dailyOf, themes: () => load().then(() => themeList().map(t => t.name)), themeNote: t => IDEA[t] || ''};
 })();

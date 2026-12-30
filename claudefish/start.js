@@ -2,7 +2,7 @@
 (() => {
 const R = globalThis.Rules;
 // After an update of the page the player is taken back to the same place
-const hot = globalThis.claude?.hot; let up = false; const boot = d => { if (up) return; up = true; Store.load(); if (d?.now && !Store.now.get()) Store.now.set(d.now); UI.applyTheme(); Store.watchers.add(UI.applyTheme); UI.restore(d?.trail); { const to = /^#(random|randomplay|account)$/.exec(location.hash)?.[1]; if (to) { history.replaceState(null, '', location.pathname + location.search); if (to === 'randomplay') UI.go('random'); UI.go(to, {}); } } globalThis.Account?.start(); setTimeout(() => globalThis.Awards?.check(), 3000); };
+const hot = globalThis.claude?.hot; let up = false; const boot = d => { if (up) return; up = true; Store.load(); if (d?.now && !Store.now.get()) Store.now.set(d.now); UI.applyTheme(); Store.watchers.add(UI.applyTheme); UI.restore(d?.trail); { const to = /^#(random|randomplay|account|plan)$/.exec(location.hash)?.[1]; if (to) { history.replaceState(null, '', location.pathname + location.search); if (to === 'randomplay') UI.go('random'); UI.go(to, {}); } } globalThis.Account?.start(); setTimeout(() => globalThis.Awards?.check(), 3000); };
 hot?.snapshot?.(() => ({trail: UI.place(), now: Store.now.get()})); if (hot?.ready) { hot.ready(boot); setTimeout(boot, 2500); } else boot(hot?.data);
 Review.loadBook().catch(() => {});
 // The engine is 19 MB the first time. Inside somebody's website it is fetched once the visitor touches the app, not for a mere look at it.
