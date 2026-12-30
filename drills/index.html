@@ -508,7 +508,7 @@ html.flat .idea{background:#edf6ea;border:1px solid #cfe3c8;color:var(--ink)}
 
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
-/* ===== the look of the whole site: charcoal, green board, green buttons, the same as the Claudefish tab =====
+/* ===== the look of the whole site: charcoal, green board, green buttons, the same as the Games tab =====
    html.flat (always on) takes away the glow of the older layers above; this last layer sets the colours and the frame. */
 @font-face{font-family:Montserrat;font-weight:100 900;font-display:swap;src:url(montserrat.woff2) format('woff2')}
 html.flat{color-scheme:dark;--bg:#2b2926;--bg2:#22211f;--panel:#2b2926;--panel2:#4b4845;--line:#45423f;--ink:#fff;--mut:#b5b3b0;--green:#81b64c;--green2:#a3d160;--greenink:#fff;--bad:#ff6b5e;--warn:#f0a53b;--hint:#f7c843;--blue:#81b64c;--cy:#a3d160;--s1:#35322f;--s2:#403d39;--track:#45423f;--tile:#35322f;--head:Montserrat,"Avenir Next","Segoe UI",system-ui,sans-serif}
@@ -623,7 +623,7 @@ addEventListener('pageshow',function(e){if(e.persisted)hide()});show('Loading ch
 <div class="top"><div class="in">
   <div class="logo" id="logo"></div><div class="brand">chess<span>.fun</span></div>
   <div class="eng" id="eng"><i></i><span>Starting engine…</span></div>
-  <div class="tabs" id="tabs"><button data-t="drill"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Training</button><button data-t="analyze"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16l5 5M7.5 12v1M10.500 8.500V13M13.500 10.500V13"/></svg>Analyze</button><button data-t="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg>Stats</button><button data-t="bots"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.500M15 13v1.500"/><circle cx="12" cy="3.500" r="1"/></svg>Make a Bot</button><button data-t="claudefish" data-href="../claudefish/" role="link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7c4 1 4 9 0 10 2-3 2-7 0-10zM6 12c3-6 11-7 15 0-4 7-12 6-15 0z"/><circle cx="16.500" cy="10.800" r=".8"/></svg>Claudefish</button></div>
+  <div class="tabs" id="tabs"><button data-t="drill"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Training</button><button data-t="analyze"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16l5 5M7.5 12v1M10.500 8.500V13M13.500 10.500V13"/></svg>Analyze</button><button data-t="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg>Stats</button><button data-t="bots"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.500M15 13v1.500"/><circle cx="12" cy="3.500" r="1"/></svg>Make a Bot</button><button data-t="mygames" data-href="../claudefish/#games" role="link"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="12.500" rx="2.500"/><path d="M6.500 4.800h11M8 14.200h8"/></svg>Games</button></div>
 </div></div>
 <div id="scroll">
 <main id="main" class="two">
@@ -634,7 +634,7 @@ addEventListener('pageshow',function(e){if(e.persisted)hide()});show('Loading ch
   </section>
   <section class="panel" id="panel" aria-live="polite"></section>
 </main>
-<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 68</div><div id="ver" title="chess.fun version">v68</div>
+<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 69</div><div id="ver" title="chess.fun version">v69</div>
 </div>
 <script>
 // On a phone the tabs stand under the scrolling part, on a computer in the column at the left
@@ -1313,7 +1313,7 @@ function go(t) {
   scrollTo(0, 0);
 }
 function showBoard(on) { $('boardsec').style.display = on ? '' : 'none'; $('main').classList.toggle('two', on); }
-document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => b.dataset.href ? Cover.leave(b.dataset.href, 'Claudefish') : go(b.dataset.t));
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => b.dataset.href ? Cover.leave(b.dataset.href, 'your games') : go(b.dataset.t));
 
 
 /* ---------- chess.com account: public games by username, background reviews, personal notes ---------- */
@@ -1713,7 +1713,7 @@ function renderStats() {
   const L60 = SK.log.slice(-60), pts = [800].concat(L60.map(x => x[3])), lo = Math.min(...pts) - 10, hi = Math.max(...pts) + 10;
   const lines = linesKnown(), solved = Object.values(PS.done).filter(x => x === 1).length;
   const tile = (id, big, small) => '<button class="stile" id="' + id + '"><b>' + big + '</b><span>' + small + '</span></button>';
-  panel.innerHTML = '<h2>Stats</h2>' + ccStatsHtml() + '<button class="btn" id="stgames">Your games and reviews (' + GAMES.length + ')</button><h3>On chess.fun</h3>' +
+  panel.innerHTML = '<h2>Stats</h2>' + ccStatsHtml() + '<button class="btn" id="stgames">All your games</button><h3>On chess.fun</h3>' +
     '<div class="hud"><div><b>' + SK.r + '</b><span>Skill rating</span></div><div><b>' + PS.r + '</b><span>Puzzle rating</span></div><div><b>' + (wr === null ? '–' : wr + '%') + '</b><span>Win rate</span></div></div>' +
     (pts.length > 2 ? '<svg class="spark" viewBox="0 -2 100 34" preserveAspectRatio="none"><polyline points="' + pts.map((v, i) => (100 * i / (pts.length - 1)).toFixed(1) + ',' + (30 - 28 * (v - lo) / (hi - lo)).toFixed(1)).join(' ') + '"/></svg>' : '') +
     '<div class="thchips" id="stf">' + [['all', 'All games'], ['people', 'vs people'], ['bot', 'vs bot & coach']].map(x => '<button class="' + (STF === x[0] ? 'on' : '') + '" data-f="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>' +
@@ -1729,7 +1729,7 @@ function renderStats() {
     '<div class="row"><button class="btn" id="sndt">Sound: ' + (soundOn ? 'on' : 'off') + '</button><button class="btn" id="browse">All positions</button><button class="btn" id="sft">Safety check: ' + (safetyOn ? 'on' : 'off') + '</button></div>' +
     '<div class="row"><button class="btn warn" id="reset">Reset my progress</button></div>';
   $('browse').onclick = renderList;
-  $('stgames').onclick = () => go('games'); if ($('stcc')) $('stcc').onclick = () => ccHome(); if ($('strf')) $('strf').onclick = async () => { $('strf').disabled = true; $('strf').textContent = 'Refreshing…'; const e = await ccStatsLoad(); if (view === 'stats') { renderStats(); if (e && e !== 'none') toast('chess.com', e, false); } };
+  $('stgames').onclick = () => Cover.leave('../claudefish/#games', 'your games'); if ($('stcc')) $('stcc').onclick = () => ccHome(); if ($('strf')) $('strf').onclick = async () => { $('strf').disabled = true; $('strf').textContent = 'Refreshing…'; const e = await ccStatsLoad(); if (view === 'stats') { renderStats(); if (e && e !== 'none') toast('chess.com', e, false); } };
   panel.querySelectorAll('#stf button').forEach(b => b.onclick = () => { STF = b.dataset.f; STOPEN = null; renderStats(); });
   panel.querySelectorAll('.mrow').forEach(b => b.onclick = () => { STOPEN = STOPEN === b.dataset.k ? null : b.dataset.k; renderStats(); });
   panel.querySelectorAll('[data-see]').forEach(b => b.onclick = e => { e.stopPropagation(); const w = where[b.dataset.see], g = GAMES.find(x => x.id === w.g); if (!g) return; openReview(g); setTimeout(() => { if (RV && RV.g === g) { RV.k = w.k + 1; drawReview(); } }, 80); });
@@ -2011,7 +2011,7 @@ function importGame(text, meSide, extra) {
   const id = 100 + MYGAMES.reduce((a, g) => Math.max(a, g.id - 99), 0);
   const g = { id, title: opp ? 'vs ' + opp + (oppElo ? ' (' + oppElo + ')' : '') : 'Game ' + (GAMES.length + 1), opp: opp || 'opponent-' + id, date: (H.Date || new Date().toISOString().slice(0, 10)).replace(/\./g, '-'), result: H.Result || '*', tc, me, san: sans.join(' '), times, names };
   if (extra) Object.assign(g, extra);
-  MYGAMES.push(g); GAMES.push(g); try { localStorage.setItem('mistakeDrills.games', JSON.stringify(MYGAMES)); } catch (e) {}
+  MYGAMES.push(g); GAMES.push(g); try { saveGames(); } catch (e) {}
   return g;
 }
 function autoDrills(g) {            // your mistakes in a reviewed game become drill positions
@@ -2173,6 +2173,25 @@ const BOTD = { brilliant: 15, great: 12, best: 8, excellent: 6, book: 0, good: 2
 const LEVELS = [['1100', 'Adaptive', null], ['1600', 'Stronger', { skill: 7, go: 'go movetime 150' }], ['max', 'Full engine', { skill: 20, go: 'go movetime 350' }]];
 let PL = null, clockInt = null, level = 0, useClock = true;
 function stopClock() { if (clockInt) { clearInterval(clockInt); clockInt = null; } }
+/* Every whole game played here is kept when it ends, for the Games page (../claudefish/ reads mistakeDrills.games). A game that went on after an undo replaces itself. */
+function keepGame(g, old) {
+  if (old && MYGAMES.includes(old)) { for (const k of ['fens', 'ucis', 'sans', 'ev', 'cls', 'rk']) delete old[k]; g = Object.assign(old, g); }
+  else { g = Object.assign({ id: 100 + MYGAMES.reduce((a, x) => Math.max(a, x.id - 99), 0), at: new Date().toISOString(), date: new Date().toISOString().slice(0, 10), times: null }, g); MYGAMES.push(g); GAMES.push(g); }
+  saveGames(); return g;
+}
+function saveGames() { try { localStorage.setItem('mistakeDrills.games', JSON.stringify(MYGAMES.map(({ pre, fens, ucis, sans, ev, cls, rk, ...x }) => x))); } catch (e) {} }
+function keepPlay() {                                          // the game on the board, against a bot or the coach
+  RU.setFen(PL.start); const sans = RU.sanLine(PL.moves), coach = PL.mode === 'coach', who = coach ? 'coach' : 'bot', lv = PL.persona ? PL.persona.elo : coach ? botElo : botLevel;
+  const won = PL.over && /You won/.test(PL.over), lost = PL.over && /checkmated|You ran out/.test(PL.over), draw = PL.over && /draw/.test(PL.over);
+  const res = won ? (PL.side === 'w' ? '1-0' : '0-1') : lost ? (PL.side === 'w' ? '0-1' : '1-0') : draw ? '1/2-1/2' : '*', nr = PL.kept ? PL.kept.id : 100 + MYGAMES.reduce((a, x) => Math.max(a, x.id - 99), 0);
+  return PL.kept = keepGame({ pre: (PL.evs || []).slice(0, PL.moves.length + 1), title: 'vs ' + who + ' (level ' + lv + ')', opp: who + '-' + nr, foe: PL.persona ? PL.persona.name : coach ? 'Coach' : 'Bot', result: res, tc: 180, me: PL.side, san: sans.join(' ') }, PL.kept);
+}
+function keepRoom() {                                          // a game with a friend or a bot over a link, once, for the player
+  const R = RM; if (!R || !R.result || !R.role || R.start !== STARTFEN || R.ucis.length < 2 || MYGAMES.some(g => g.room === R.code)) return; const o = R.role === 'w' ? 'b' : 'w', bot = R.kind === 'bot' && R.meta && R.meta.bot, foe = (bot && bot.name) || (R.names && R.names[o]) || 'Friend';
+  keepGame({ room: R.code, title: 'vs ' + foe + (bot && bot.elo ? ' (' + bot.elo + ')' : ''), opp: bot ? 'bot-' + R.code : foe, foe, result: R.result.split(' ')[0], tc: (R.meta && R.meta.tc) || 600, me: R.role, san: R.sans.join(' ') });
+}
+/* the games that came with the site: the Games page shows them, too */
+try { localStorage.setItem('mistakeDrills.sent', JSON.stringify(GAMES.filter(g => g.id < 100).map(({ id, title, date, result, me, san }) => ({ id, title, date, result, me, san })))); } catch (e) {}
 function startPlay(fen, side, origin, src, mode = 'coach', clk) {
   if (mode === true) mode = 'coach'; if (mode === false) mode = 'bot';
   let me = 180, opp = 180, oppAvg = 4;
@@ -2207,6 +2226,7 @@ function renderPlay(animate) {
   if (PL.over && !PL.rated && PL.start === STARTFEN && PL.moves.length >= 10) { PL.rated = true;
     const w = /You won/.test(PL.over), l = /checkmated|You ran out/.test(PL.over);
     skillAdd(w ? 1 : l ? 0 : .5, coach ? botElo : botLevel, 32, 'Game · ' + (w ? 'won' : l ? 'lost' : 'drew') + ' vs ' + (coach ? 'coach' : 'bot') + ' ' + (PL.persona ? PL.persona.elo : coach ? botElo : botLevel)); }
+  if (PL.over && PL.start === STARTFEN && n >= 2 && (PL.origin === 'home' || PL.origin === 'bots') && PL.keptAt !== n) { PL.keptAt = n; keepPlay(); }
   panel.innerHTML = '<div class="row"><button class="btn" id="pback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>' + (coach ? 'Play coach' : PL.mode === 'bot' ? 'Play bot' : 'Play on') + '</b>' + (PL.mode === 'coach' ? '<span class="mut">level ' + botElo + '</span>' : '') + '<span class="grow"></span>' +
     (coach && !PL.busy && n >= (PL.start.split(' ')[1] === PL.side ? 1 : 2) ? '<button class="btn" id="pundo">↶ Undo</button>' : '') +
     (fromDrill ? '<button class="btn go" id="pnext">Next position</button>' : PL.origin === 'home' && !n ? '<button class="btn" id="pside">Play as ' + (PL.side === 'w' ? 'Black' : 'White') + '</button>' : '') + '</div>' +
@@ -2222,16 +2242,10 @@ function renderPlay(animate) {
     else go(PL.origin === 'analyze' ? 'analyze' : PL.origin === 'bots' ? 'bots' : 'drill');
   };
   if ($('pnext')) $('pnext').onclick = () => { toDrill(); session.i++; C = null; nextCard(); };
-  if ($('pundo')) $('pundo').onclick = () => { Engine.cancelAll(); stopClock(); PL.moves.splice(turn === PL.side ? -2 : -1); PL.bestArrow = PL.badge = PL.obadge = PL.note = PL.onote = PL.over = PL.bar = PL.oppPend = null; PL.busy = false; renderPlay(); };
+  if ($('pundo')) $('pundo').onclick = () => { Engine.cancelAll(); stopClock(); PL.moves.splice(turn === PL.side ? -2 : -1); PL.bestArrow = PL.badge = PL.obadge = PL.note = PL.onote = PL.over = PL.bar = PL.oppPend = null; PL.keptAt = 0; PL.busy = false; renderPlay(); };
   if ($('bslider')) $('bslider').oninput = e => { botLevel = +e.target.value; $('blv').textContent = botLevel; try { localStorage.setItem('mistakeDrills.botLevel', botLevel); } catch (x) {} };
   if ($('previewg')) $('previewg').onclick = () => {
-    stopClock(); Engine.cancelAll(); RU.setFen(PL.start); const sans = RU.sanLine(PL.moves);
-    const won = PL.over && /You won/.test(PL.over), lost = PL.over && /checkmated|You ran out/.test(PL.over), draw = PL.over && /draw/.test(PL.over);
-    const res = won ? (PL.side === 'w' ? '1-0' : '0-1') : lost ? (PL.side === 'w' ? '0-1' : '1-0') : draw ? '1/2-1/2' : '*';
-    const id = 100 + MYGAMES.reduce((a, g) => Math.max(a, g.id - 99), 0), who = coach ? 'coach' : 'bot';
-    const pre = (PL.evs || []).slice(0, PL.moves.length + 1);
-    const g = { pre, id, title: 'vs ' + who + ' (level ' + (PL.persona ? PL.persona.elo : coach ? botElo : botLevel) + ')', opp: who + '-' + id, date: new Date().toISOString().slice(0, 10), result: res, tc: 180, me: PL.side, san: sans.join(' '), times: null };
-    MYGAMES.push(g); GAMES.push(g); try { localStorage.setItem('mistakeDrills.games', JSON.stringify(MYGAMES.map(({ pre, ...x }) => x))); } catch (x) {}
+    stopClock(); Engine.cancelAll(); const g = keepPlay();
     $('evalbar').style.display = ''; tab = 'games'; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === 'games')); PL.origin = 'reviewed'; openReview(g);
   };
   if ($('pside')) $('pside').onclick = () => { Engine.cancelAll(); startPlay(PL.start, PL.side === 'w' ? 'b' : 'w', 'home', null, PL.mode); };
@@ -3623,8 +3637,9 @@ function renderBots() {
   panel.innerHTML = '<div><h2>Make a Bot</h2><div class="mut">Bots that play like real people. Build one, play one, or set two against each other.</div></div>' +
     row('bmake', '<svg viewBox="0 0 24 24" style="width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 5v14M5 12h14"/></svg>', 'Make a bot', 'Copy a real chess.com player, or design your own') +
     row('blist', '<svg viewBox="0 0 24 24" style="width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M8 5l11 7-11 7z"/></svg>', 'Play a bot', BOTS.length ? BOTS.length + (BOTS.length === 1 ? ' bot' : ' bots') + ' ready. Play one yourself or send a friend the link' : 'Your bots show up here once you make one') +
+    '<button class="acct" id="bhan"><span class="av"><svg viewBox="0 0 24 24" style="width:22px;height:22px;fill:currentColor"><path d="M3.500 18.500 2 7l5.500 4L12 4l4.500 7L22 7l-1.500 11.500zM4 20h16v1.500H4z"/></svg></span><span class="grow"><b>Play GM Han</b><small>A grandmaster in three strengths</small></span><span class="chev">›</span></button>' +
     row('bpair', '<svg viewBox="0 0 24 24" style="width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>', 'Pair up two bots', 'Pick two bots and watch them play each other');
-  $('bmake').onclick = () => botMake(); $('blist').onclick = () => botList(); $('bpair').onclick = () => botPair();
+  $('bmake').onclick = () => botMake(); $('blist').onclick = () => botList(); $('bpair').onclick = () => botPair(); $('bhan').onclick = () => Cover.leave('../claudefish/#han', 'GM Han');
 }
 /* play a bot: the saved bots */
 function botList() {
@@ -3773,7 +3788,7 @@ function roomApply(d) {
   const mv = d.moves ? d.moves.split(' ') : []; let grew = false;
   if (mv.length < R.ucis.length || R.ucis.some((u, i) => u !== mv[i])) { R.ucis = []; R.sans = []; R.fens = [R.start]; R.ev = []; R.cls = []; }
   for (let i = R.ucis.length; i < mv.length; i++) { const f = R.fens[i]; RU.setFen(f); const m = RU.legalList().find(x => x.uci === mv[i]); if (!m) break; R.ucis.push(m.uci); R.sans.push(m.san); R.fens.push(after(f, m.uci)); grew = true; }
-  if (grew) sfx(/x/.test(R.sans[R.sans.length - 1]) ? 'capture' : 'move'); if (R.result && !was) sfx('end');
+  if (grew) sfx(/x/.test(R.sans[R.sans.length - 1]) ? 'capture' : 'move'); if (R.result && !was) sfx('end'); if (R.result) keepRoom();
   return grew || R.result !== was;
 }
 async function roomPoll() { const R = RM; if (!R || view !== 'room' || token !== R.my) return roomLeave(); if (R.busy) return; let d; try { d = await rpc('chess_room_get', { p_code: R.code }); } catch (e) { R.offline = true; return roomRender(); } if (RM !== R || !d) return; R.offline = false; roomApply(d); await roomPre(); if (RM !== R) return; roomRender(); roomBot(); }
@@ -3863,6 +3878,9 @@ function roomChallenge(P, human, iPlay, tc, stay) {                 // a code fo
 }
 function roomHash() { const m = /^#room=([A-HJ-NP-Z2-9]{6})(?:&(play|watch))?$/i.exec(location.hash); if (m) roomOpen(m[1].toUpperCase(), false, m[2] ? m[2].toLowerCase() : null); }
 addEventListener('load', () => setTimeout(roomHash, 350)); addEventListener('hashchange', roomHash);
+/* #tab=stats opens that tab: the bar of the Games page (../claudefish/) leads here */
+function tabHash() { const m = /^#tab=(drill|analyze|stats|bots)$/.exec(location.hash); if (!m) return; history.replaceState(null, '', location.pathname + location.search); go(m[1]); }
+addEventListener('hashchange', tabHash);
 /* a link that opens Make a Bot with a chess.com player already looked up: #bot=username */
 async function botHash() {
   const m = /^#bot=([A-Za-z0-9_-]{3,25})$/.exec(location.hash); if (!m) return; const u = m[1].toLowerCase(); go('bots');
@@ -4047,7 +4065,7 @@ function fx(k) {           // called for every sound cue, even when sound is off
 
 fxInit();
 if (new URLSearchParams(location.search).get('t')) window.__bk = () => ({ BK, BDECK, PZ, G, PS }); window.__t = { view: () => view, ED: () => ED, AN: () => AN, editFen: () => editFen(), go, ANEV: () => ANEV, renderAnalyze: () => renderAnalyze(), ccHome, ccNotes, roomHome, roomOpen, RM: () => RM, renderBots, botFromPlayer, botCustom, personaPick, botPair, botMatch, botMake, botList, BM: () => BM, STOCK: () => STOCK, BOTS: () => BOTS, PL: () => PL, analyse: (f, ms, mpv) => Engine.analyse(f, ms, null, { multipv: mpv }), parseFen, shareReview, importGame: (t, m) => importGame(t, m), RV: () => RV, reviewScore, GAMES: () => GAMES, openReview: g => openReview(g), CC: () => CC, MYGAMES: () => MYGAMES, REVIEWS: () => REVIEWS }; window.__wl = () => WL; window.__ocr = { ocrWorker, ocrName, wCrops, wCropV, wWhoParse, wClockSecs, ocrDigits, wLastMover, wSame, wPlausible, wOdd }; window.__sc = { scDetect, scRead, scLearn, scLoad, scVideo, scSquares, get T() { return SCT; } }; window.__an = f => { AN = { start: f, moves: [], flip: false }; go('analyze'); };
-go('drill');
+go('drill'); tabHash();
 Promise.race([document.fonts ? document.fonts.ready : 0, new Promise(ok => setTimeout(ok, 1500))]).then(() => requestAnimationFrame(() => requestAnimationFrame(Cover.hide)));
 }
 </script>
