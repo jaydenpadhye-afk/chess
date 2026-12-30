@@ -24,16 +24,22 @@ class Board {
     for (let s = 0; s < 64; s++) if (pos.board[s] && !now.has(s)) want.push(s);
     this.root.classList.toggle('still', !animate || calm.matches || left.length > 6);
     // Pair every new square with the nearest piece of the same kind that has left its square.
-    const pairs = []; for (const s of want) for (const [f, e] of left) if (e.pc === pos.board[s]) pairs.push([Math.hypot((s & 7) - (f & 7), (s >> 3) - (f >> 3)), s, e]);
-    pairs.sort((a, b) => a[0] - b[0]); const used = new Set();
-    for (const [, s, e] of pairs) if (!now.has(s) && !used.has(e)) { now.set(s, e); used.add(e); e.classList.add('gliding'); this.put(e, s); setTimeout(() => e.classList.remove('gliding'), 220); }
-    for (const [, e] of left) if (!used.has(e)) e.remove();
+    const pairs = []; for (const s of want) for (const [f, e] of left) if (e.pc === pos.board[s]) pairs.push([Math.hypot((s & 7) - (f & 7), (s >> 3) - (f >> 3)), s, e, f]);
+    pairs.sort((a, b) => a[0] - b[0]); const used = new Set(), moved = [];
+    for (const [, s, e] of pairs) if (!now.has(s) && !used.has(e)) { now.set(s, e); used.add(e); e.classList.add('gliding'); e.was = pairs.find(x => x[2] === e && x[1] === s)[3]; this.put(e, s); clearTimeout(e.rest); e.rest = setTimeout(() => e.classList.remove('gliding'), 160); moved.push([e, s]); }
+    // A piece leaves a short trail; a captured one grows and fades away under the one that took it, also when that one was dropped by hand
+    const glides = used.size && !this.root.classList.contains('still'), fades = used.size && animate && !calm.matches && left.length <= 6; if (glides) for (const [e, s] of moved) this.trail(e.was, s, e.pc < 'a');
+    for (const [s, e] of left) if (!used.has(e)) { if (fades) { const [x, y] = this.xy(s); e.style.transformOrigin = `${x * 100 + 50}% ${y * 100 + 50}%`; e.classList.add('gone'); setTimeout(() => e.remove(), 340); } else e.remove(); }
     for (const s of want) if (!now.has(s)) { const e = el('man', this.pieces); e.pc = pos.board[s]; e.style.backgroundImage = `url("${Pieces.url[(e.pc < 'a' ? 'w' : 'b') + e.pc.toLowerCase()]}")`; this.put(e, s); now.set(s, e); }
     if (this.press && now.get(this.press.s) !== old.get(this.press.s)) { this.press = null; this.over = -1; } for (const [s, e] of now) if (e.classList.contains('held') && !this.press?.moving) { e.classList.remove('held', 'touch'); this.put(e, s); }
     if (!keep || now.get(this.chosen) !== old.get(this.chosen)) this.chosen = -1; this.men = now; this.closePicker(); this.paint(); return this;
   }
+  trail(from, to, white) {
+    const [a, b] = this.xy(from), [c, d] = this.xy(to), long = Math.hypot(c - a, d - b), e = document.createElement('div'); e.className = 'trail' + (white ? ' white' : ''); const n = Math.min(long, 1.6); this.pieces.prepend(e);
+    e.style.cssText = `width:${n * 12.5}%;left:${(c + .5 - n) * 12.5}%;top:${(d + .5) * 12.5 - 4}%;transform:rotate(${Math.atan2(d - b, c - a)}rad)`; setTimeout(() => e.remove(), 200);
+  }
   // look: {last: [from, to], tint: colour for those squares, badge: [square, svg], arrows: [{from, to, colour}], glow: {square: colour}, check: square}
-  show(look = {}) { this.last = look; this.paint(); this.arrows(look.arrows || []); return this; }
+  show(look = {}) { this.last = look; this.landing = !!this.pieces.querySelector('.gliding') && !this.root.classList.contains('still'); this.paint(); this.landing = false; this.arrows(look.arrows || []); return this; }
   paint() {
     const {last, tint, glow = {}, check, badge} = this.last || {}; this.marks.textContent = this.dots.textContent = this.badges.textContent = '';
     const mark = (s, cls, colour) => { const e = el('mark-square ' + cls, this.marks); this.put(e, s); if (colour) e.style.background = colour; };
@@ -41,7 +47,7 @@ class Board {
     for (const [s, c] of Object.entries(glow)) mark(+s, '', c);
     if (check >= 0) mark(check, 'check'); if (this.chosen >= 0) mark(this.chosen, 'chosen'); if (this.pre) for (const s of [this.pre.from, this.pre.to]) mark(s, 'pre'); if (this.over >= 0) mark(this.over, 'over');
     if (this.chosen >= 0 && this.pos) { const seen = new Set(); for (const m of this.targets(this.chosen)) if (!seen.has(m.to)) { seen.add(m.to); this.put(el(this.pos.board[m.to] || m.kind === 'ep' ? 'ring' : 'dot', this.dots), m.to); } }
-    if (badge) { const e = el('badge', this.badges); this.put(e, badge[0]); e.innerHTML = badge[1]; const [x, y] = this.xy(badge[0]); e.classList.toggle('at-edge', x === 7); e.classList.toggle('at-top', y === 0); }
+    if (badge) { const e = el('badge', this.badges); this.put(e, badge[0]); e.innerHTML = badge[1]; const key = badge.join() + R.toFen(this.pos); if (this.fresh?.[0] !== key) this.fresh = [key, performance.now() + (this.landing ? 50 : 0)]; e.style.setProperty('--wait', this.fresh[1] - performance.now() + 'ms'); const [x, y] = this.xy(badge[0]); e.classList.toggle('at-edge', x === 7); e.classList.toggle('at-top', y === 0); }
     if (this.cursor >= 0) mark(this.cursor, 'cursor');
   }
   arrows(list) {
@@ -84,9 +90,9 @@ class Board {
   up(e) {
     const d = this.press; if (!d || e.pointerId !== d.id) return; const s = this.at(e); this.press = null; this.over = -1;
     if (!d.moving) { if (d.again) { this.chosen = -1; } this.paint(); return; }
-    const man = this.men.get(d.s); this.root.classList.add('still'); man.classList.remove('held', 'touch'); this.put(man, d.s);
-    if (s !== d.s && s >= 0 && this.targets(d.s).some(m => m.to === s)) this.go(d.s, s, true); else { if (s !== d.s) this.chosen = -1; this.paint(); }
-    requestAnimationFrame(() => requestAnimationFrame(() => this.root.classList.remove('still')));
+    const man = this.men.get(d.s), good = s !== d.s && s >= 0 && this.targets(d.s).some(m => m.to === s); if (good) this.root.classList.add('still'); man.classList.remove('held', 'touch'); this.put(man, d.s);  // a piece that cannot go there glides back
+    if (good) this.go(d.s, s, true); else { if (s !== d.s) this.chosen = -1; this.paint(); }
+    if (good) requestAnimationFrame(() => requestAnimationFrame(() => this.root.classList.remove('still')));
   }
   endDrag() { const d = this.press; this.press = null; this.over = -1; if (d?.moving) { const man = this.men.get(d.s); man?.classList.remove('held', 'touch'); if (man) this.put(man, d.s); } this.paint(); }
   go(from, to, dropped = false) {

@@ -151,6 +151,18 @@ async function run(game, {depth = 'normal', rating = 1200, onProgress = () => {}
   }));
   return finish(g, looks, w, k, threatsOf(looks, found, k));
 }
+// A side line: the game up to 'base' moves, and then the moves us that somebody tries. They are named by the same rules as the moves of the game; everything before is taken from its review.
+async function extend(rev, base, us, {group = 'try', rank = 0, depth = 'normal'} = {}) {
+  const g = unfold({start: rev.game.start, moves: [...rev.game.moves.slice(0, base), ...us]}), k = rev.k, nodes = BUDGET[depth], looks = rev.looks.slice(0, base + 1), found = [], fresh = us.map((_, j) => base + j + 1);
+  if (g.moves.length !== base + us.length) throw new Error('not a legal move'); if (looks[base].over && !rev.over[base]) looks.length = base;  // cannot happen: nobody moves after a checkmate
+  if (looks[base]?.over || !looks[base]?.lines?.length) fresh.unshift(base);
+  await Promise.all([...fresh.map(i => look(g, i, nodes, rank, group).then(r => { looks[i] = r; })), ...fresh.filter(i => i > base && asks(g, i)).map(i => menace(g, i, rank, group).then(l => { found[i] = l; }))]);
+  const w = rev.weights.slice(0, base), weighFrom = () => { for (let i = base; i < g.moves.length; i++) w[i] = {...weigh(g, looks, i, k), k}; }; weighFrom();
+  const again = new Set(); for (let i = base; i < g.moves.length; i++) if (doubtful(g, w[i], i)) { again.add(i); again.add(i + 1); }
+  if (again.size) { await Promise.all([...again].map(i => look(g, i, nodes * 4, rank, group).then(r => { looks[i] = r; }))); weighFrom(); }
+  const names = rev.names.slice(0, base); for (let i = base; i < g.moves.length; i++) names.push(nameMove(g, looks, w, i));
+  const threats = (rev.threats || []).slice(0, base + 1), own = threatsOf(looks, found, k); own.forEach((l, i) => { threats[i] = l; }); return {...g, looks, weights: w, names, threats, k, sides: rev.sides};
+}
 // The engine's findings as a short text, to be saved with the game, and back
 const pack = rev => JSON.stringify({k: rev.k, threats: rev.threats && rev.threats.map((l, i) => l ? [i, l.mate ? 'M' + l.mate : l.cp, l.pv.join(' ')] : 0).filter(Boolean), traps: rev.weights.map((x, i) => x.trap ? [i, x.trap] : 0).filter(Boolean), looks: rev.looks.map(l => l.over ? l.over : l.lines.map(x => [x.mate !== undefined ? 'M' + x.mate : x.cp, x.pv.slice(0, 12).join(' ')]))});
 async function open(game, text) {
@@ -166,5 +178,5 @@ function whiteLine(rev, i) {
   if (rev.over[i]) return {cp: 0}; return turn === 'w' ? a.lines[0] : flip(a.lines[0]);
 }
 const whiteChance = (line, k = 0.0035) => line.done ? (line.done === 'w' ? 1 : 0) : chanceOf(line, k);
-globalThis.Review = {run, doubtful, pack, open, live, look, unfold, loadBook, bookAt, report, whiteLine, whiteChance, chanceOf, flip, show, pawns, slope, grade, ratingOf, gameRating, accuracyOf, moveScore, phaseOf, force, landsOnLast, offered, mateSlip, threatsOf, CLASSES, SKILLS, BAD, BUDGET};
+globalThis.Review = {run, extend, doubtful, pack, open, live, look, unfold, loadBook, bookAt, report, whiteLine, whiteChance, chanceOf, flip, show, pawns, slope, grade, ratingOf, gameRating, accuracyOf, moveScore, phaseOf, force, landsOnLast, offered, mateSlip, threatsOf, CLASSES, SKILLS, BAD, BUDGET};
 })();
