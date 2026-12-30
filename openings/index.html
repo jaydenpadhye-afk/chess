@@ -231,6 +231,12 @@ svg.arrows line{animation:arrowIn .3s ease-out}
   .mlist{max-height:340px}
 }
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* the same colours as the rest of the site */
+:root{--bg:#2b2926;--panel:#35322f;--panel2:#403d39;--panel3:#4b4845;--line:#45423f;--text:#fff;--muted:#b5b3b0;--accent:#81b64c;--accent-ink:#fff;--good:#81b64c;--bad:#ff6b5e;--light:#ebecd0;--dark:#739552}
+body{background:linear-gradient(#22201e,#292624 45%,#312e2b) fixed}
+.logo{background:var(--accent);box-shadow:none}.hero,.mode[data-path="learn"],.mode[data-path="best"],.lcard.main{background:var(--panel);border-color:var(--line)}
+.cont,.nextup.learn{background:linear-gradient(#8bbf53,#70a749 55%,#578e46);box-shadow:inset 0 -3px 0 #45753c}
 </style>
 </head>
 <body>
@@ -790,7 +796,7 @@ const pieceSVG=p=>`<svg viewBox="0 0 45 45"><use href="#pc-${pid(p)}"/></svg>`;
 
 // ================= storage =================
 const KEY='openingLab.v2';
-let store={mastery:{},weak:{},best:{right:0,total:0,bestStreak:0,lines:0,perfect:0},last:null,settings:{theme:'wood',sound:true,speed:'normal',coords:true}};
+let store={mastery:{},weak:{},best:{right:0,total:0,bestStreak:0,lines:0,perfect:0},last:null,settings:{theme:'green',sound:true,speed:'normal',coords:true}};
 try{const raw=localStorage.getItem(KEY); if(raw){const d=JSON.parse(raw); for(const k in d) store[k]=typeof store[k]==='object'&&!Array.isArray(store[k])&&store[k]?Object.assign(store[k],d[k]):d[k];}}catch(e){}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(store));}catch(e){}}
 const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-');
