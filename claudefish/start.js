@@ -4,7 +4,9 @@ const R = globalThis.Rules;
 // After an update of the page the player is taken back to the same place
 const hot = globalThis.claude?.hot; let up = false; const boot = d => { if (up) return; up = true; Store.load(); if (d?.now && !Store.now.get()) Store.now.set(d.now); UI.applyTheme(); Store.watchers.add(UI.applyTheme); UI.restore(d?.trail); setTimeout(() => globalThis.Awards?.check(), 3000); };
 hot?.snapshot?.(() => ({trail: UI.place(), now: Store.now.get()})); if (hot?.ready) { hot.ready(boot); setTimeout(boot, 2500); } else boot(hot?.data);
-Review.loadBook().catch(() => {}); setTimeout(() => Engine.load().catch(e => console.warn(e)), 400);
+Review.loadBook().catch(() => {});
+// The engine is 19 MB the first time. Inside somebody's website it is fetched once the visitor touches the app, not for a mere look at it.
+{ const warm = () => Engine.load().catch(e => console.warn(e)); if (globalThis.CLAUDEFISH_SITE) for (const e of ['pointerdown', 'keydown']) addEventListener(e, warm, {once: true, capture: true}); else setTimeout(warm, 400); }
 // On the computer: the program was closed, and it is back. What waits to be saved is tried again at once.
 if (globalThis.CLAUDEFISH_HOME) Engine.hear(back => { UI.toast(back ? 'Claudefish is back at full strength.' : 'Claudefish on this computer does not answer. Is its window still open? Until it is back, the smaller engine of the browser plays.', back ? 2600 : 8000); if (back) for (const f of [...Store.wakers]) f(); });
 { const f = document.getElementById('font'), on = () => { f.media = 'all'; }; if (f) f.sheet ? on() : f.addEventListener('load', on); }  // the page does not wait for the letters

@@ -18,15 +18,22 @@ self.addEventListener('fetch', e => {
   // Without the internet its page cannot open; then a small page says so and leads back.
   if (/\/claudefish(\/|$)/.test(path)) {
     if (r.mode === 'navigate') e.respondWith(fetch(r).catch(() => new Response('<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Claudefish</title>' +
-      '<body style="margin:0;height:100vh;display:grid;place-items:center;background:#070b11;color:#8ea3b6;font-family:system-ui,sans-serif;text-align:center"><p>Claudefish needs the internet to open.<br><br><a style="color:#38c8f5" href="../drills/">Back to chess.fun</a></p>',
+      '<body style="margin:0;height:100vh;display:grid;place-items:center;background:#070b11;color:#8ea3b6;font-family:system-ui,sans-serif;text-align:center"><p>Claudefish needs the internet to open.<br><br><a style="color:#38c8f5" href="' + new URL('drills/', self.registration.scope).pathname + '">Back to chess.fun</a></p>',
       { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } })));
     return;
   }
   if (isPage) { e.respondWith(caches.open(CACHE).then(async c => {
-    const saved = async () => await c.match(r, { ignoreSearch: true }) || await c.match(path.endsWith('/') ? path + 'index.html' : path, { ignoreSearch: true }) || await c.match('./index.html');
-    const net = fetch(r, { cache: 'no-store' }).then(res => { if (res && res.ok) c.put(r, res.clone()); return res && res.ok ? res : null; }).catch(() => null);
+    const saved = async () => await c.match(r, { ignoreSearch: true }) || await c.match(path.endsWith('/') ? path + 'index.html' : path, { ignoreSearch: true });
+    let said = null;                                     // what the server answered when it was not the page: "not found" and the like
+    const net = fetch(r, { cache: 'no-store' }).then(res => { if (res && res.ok) { if (!res.redirected) c.put(r, res.clone()); return res; } said = res || null; return null; }).catch(() => null);
     const first = await Promise.race([net, new Promise(done => setTimeout(() => done(null), 3000))]);
-    return first || await saved() || await net || new Response('Offline and not saved yet. Open this page once while online.', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+    const page = first || await saved() || await net; if (page) return page;
+    // A page that is not saved. The server's own "not found" is shown as it is. Without any answer the visitor is sent to the saved training page.
+    // (Before version 58 the saved start page was shown in both cases, under the wrong address: its "go to drills/" then led one folder deeper, again and again.)
+    if (said) return said;
+    const home = new URL('drills/', self.registration.scope);
+    if (r.mode === 'navigate' && path !== home.pathname && await c.match(home.href, { ignoreSearch: true })) return Response.redirect(home.href, 302);
+    return new Response('Offline and not saved yet. Open this page once while online.', { status: 503, headers: { 'Content-Type': 'text/plain' } });
   })); return; }
   e.respondWith(caches.open(CACHE).then(async c => {
     const hit = await c.match(r, { ignoreSearch: true });

@@ -371,17 +371,81 @@ function blame(rev, i, me, secret = false) {
       parts = secret ? [f ? `Something is free to take. Look at every capture!` : prize ? `There is a way to win ${prize}.` : 'There is something much stronger. Look at checks and captures!'] : f ? [they ? `${luck}${b} would have taken your ${WORD[f.t]} for free.` : `${you ? 'You' : S} could take the ${WORD[f.t]} on ${at(f.sq)} for free with ${b}.`] : how && prize ? (they ? [`${luck}${b} would have won ${prize}.`, `It ${how}.`] : [`${b} would have won ${prize}: it ${how}.`]) : [`${they ? luck : ''}${b} would have ${how ? past(how) : `won ${prize}`}.`]; break; }
     default: parts = planned(rev, i, t, {you, they, S, secret, deed});
   }
-  parts = parts.filter(Boolean); return {...t, text: clip(parts, 112)};
+  parts = parts.filter(Boolean); return {...t, text: clip(parts, 172)};
 }
 const flaw = safe(blame, (rev, i, me, secret) => ({...trouble(rev, i), text: secret ? 'There is something stronger.' : 'There was something better.'}));
+// ---- Reasons without tactics: what the move itself spoils, and how the position looks a few moves later ----
+// The two lines (the move that was played, and the best one) are followed for the same number of moves, up to a quiet moment. What differs between the two ends is the reason.
+const later = (p, us, n = 6) => { let q = p, out = p; for (const u of us.slice(0, n)) { const m = R.fromUci(q, u); if (!m) break; q = R.play(q, m); if (!m.captured && !R.inCheck(q)) out = q; } return out; };
+const filesOf = (b, c) => { const n = Array(8).fill(0); for (const s of all(b, 'p', c)) n[s & 7]++; return n; }, letter = f => 'abcdefgh'[f];
+const reach = (p, c) => { let n = 0; for (let s = 0; s < 64; s++) if (of(p.board, s) === c && 'nbrq'.includes(low(p.board[s]))) n += roam(p, s); return n; };
+// The squares a piece can go to where no enemy pawn takes it
+function roam(p, s) { const c = of(p.board, s), b = p.board; let n = 0; for (let t = 0; t < 64; t++) if (t !== s && of(b, t) !== c && R.attackers(b, t, c).includes(s) && !R.attackers(b, t, R.other(c)).some(a => low(b[a]) === 'p')) n++; return n; }
+function traits(p, c) {
+  const b = p.board, f = filesOf(b, c), g = filesOf(b, R.other(c)), k = R.kingOf(b, c), kf = k & 7, up = c === 'w' ? 1 : -1, minors = all(b, 'n', c).length + all(b, 'b', c).length, pawnsAt = all(b, 'p', c);
+  return {out: minors - waiting(p, c), safe: row(k, c) === 0 && (kf > 5 || kf < 3), doubled: f.map((n, i) => n > 1 ? i : -1).filter(i => i >= 0), alone: pawnsAt.filter(s => !f[(s & 7) - 1] && !f[(s & 7) + 1] && f[s & 7] === 1), passers: pawnsAt.filter(s => row(s, c) > 2 && passed(b, s)), centre: pawnsAt.filter(s => CENTRE.includes(s)),
+    drafty: row(k, c) === 0 ? [-1, 0, 1].map(d => kf + d).filter(i => i >= 0 && i < 8 && !f[i]) : [], pair: all(b, 'b', c).length > 1, open: [...all(b, 'r', c)].map(s => s & 7).filter(i => !f[i] && !g[i]), up};
+}
+// [{w: how much it matters, key, text}], told about the mover (a) and the other side (z): {is: 'you', has: 'you have', own: 'your'}
+const NAMES = (c, me) => c === me ? {is: 'you', be: 'you are', have: 'you have', own: 'your', s: ''} : me ? {is: 'they', be: 'they are', have: 'they have', own: 'their', s: ''} : {is: SIDE(c), be: SIDE(c) + ' is', have: SIDE(c) + ' has', own: SIDE(c) + '\'s', s: 's'};
+function apart(rev, i, me) {
+  const p = rev.pos[i], us = p.turn, them = R.other(us), x = rev.weights[i], reply = rev.looks[i + 1].lines[0]; if (!x.best || x.best.mate !== undefined || !reply || reply.mate !== undefined) return [];
+  const q = rev.pos[i + 1], A = later(p, [R.uci(rev.moves[i]), ...reply.pv]), B = later(p, x.best.pv), a = traits(A, us), b = traits(B, us), y = traits(A, them), z = traits(B, them), was = traits(p, us), had = traits(p, them), u = NAMES(us, me), t = NAMES(them, me), early = i < 30 && Review.force(p.board) > 40, out = [], add = (w, key, text) => out.push({w, key, text: cap(text) + '.'}), fresh = (l, ...old) => l.filter(v => !old.some(o => o.includes(v)));
+  if (early && b.safe && !a.safe) add(3.2, 'king', `${u.own} king stays in the center for longer`);
+  if (early && y.safe && !z.safe && !had.safe) add(2, 'king', `${t.is} get${t.s} time to castle`);
+  const lag = (b.out - z.out) - (a.out - y.out); if (early && lag >= 1 && a.out < 4) add(1.6 + lag, 'development', y.out > a.out ? `${t.is} get${t.s} ahead in development: soon ${t.have} ${y.out} knights and bishops out, ${u.is} ${a.out ? 'only ' + a.out : 'none'}` : `${u.is} lose${u.s} time for bringing out the pieces`);
+  const d = fresh(a.doubled, b.doubled, was.doubled); if (d.length) add(2.2, 'pawns', `${u.is} end${u.s} up with doubled pawns on the ${letter(d[0])}-file`);
+  const lone = fresh(a.alone, b.alone, was.alone); if (lone.length) add(1.7, 'pawns', `${u.own} pawn on ${at(lone[0])} ends up alone, with no other pawn to protect it`);
+  const run = fresh(y.passers, z.passers, had.passers); if (run.length) add(2.8, 'passed', `${t.is} get${t.s} a passed pawn on ${at(run[0])}`);
+  const mine = fresh(b.passers, a.passers, was.passers); if (mine.length) add(2.3, 'passed', `${u.is} miss${u.s ? 'es' : ''} the chance to get a passed pawn`);
+  const air = a.safe && Review.force(A.board) > 26 ? fresh(a.drafty, b.drafty, was.drafty) : []; if (air.length) add(2.9, 'king', `the ${letter(air[0])}-file next to ${u.own} king opens up`);
+  if (early || Review.force(p.board) > 30) { if (y.centre.length > z.centre.length && y.centre.length > a.centre.length) add(1.9, 'centre', y.centre.length > 1 ? `${t.is} get${t.s} a strong center with pawns on ${y.centre.map(at).join(' and ')}` : `the pawn on ${at(y.centre[0])} gives ${me === them ? 'you' : me ? 'them' : SIDE(them)} the center`); else if (!a.centre.length && b.centre.length) add(1.7, 'centre', `${u.is} end${u.s} up without a pawn in the center`); }
+  if (was.pair && b.pair && !a.pair && y.pair) add(2.7, 'pair', `${u.is} give${u.s} up one of the two bishops, while ${t.is} keep${t.s} both, and two bishops work well together`);
+  const road = fresh(y.open, z.open, had.open); if (road.length) add(1.8, 'file', `${t.own} rook gets the open ${letter(road[0])}-file`); else { const own = fresh(b.open, a.open, was.open); if (own.length) add(1.5, 'file', `${u.own} rook misses the open ${letter(own[0])}-file`); }
+  const room = reach(A, us) - reach(A, them) - reach(B, us) + reach(B, them); if (room <= -8) add(1 - room / 40, 'room', `${u.own} pieces get less room to move, and ${t.own} pieces more`);
+  return out.sort((m, n) => n.w - m.w);
+}
+// What can be seen on the board right after the move
+function clumsy(rev, i, me) {
+  const p = rev.pos[i], m = rev.moves[i], q = rev.pos[i + 1], us = p.turn, x = rev.weights[i], bm = x.best && R.fromUci(p, x.best.pv[0]); if (!bm || m.captured) return []; const u = NAMES(us, me), t = low(m.piece), out = [], add = (key, text) => out.push({key, text: cap(text) + '.'}), opening = Review.phaseOf(p, i) === 'opening', home = waiting(q, us), king = R.kingOf(p.board, us);
+  const edge = f => f === 0 || f === 7; if (t === 'n' && edge(m.to & 7) && bm.from === m.from && !edge(bm.to & 7)) add('rim', `at the edge the knight reaches only ${roam(q, m.to)} squares, on ${at(bm.to)} it would reach ${roam(R.play(p, bm), bm.to)}`);
+  else if ('bnrq'.includes(t) && bm.from === m.from && !bm.captured) { const a = roam(q, m.to), b = roam(R.play(p, bm), bm.to); if (b - a >= 4) add('room', `on ${at(m.to)} the ${WORD[t]} reaches only ${a || 'no'} squares, on ${at(bm.to)} it would reach ${b}`); }
+  if (opening && t === 'p' && (m.from & 7) === 5 && row(m.from, us) === 1 && (king & 7) === 4 && row(king, us) === 0 && !((bm.from & 7) === 5 && low(bm.piece) === 'p')) add('king', `the f-pawn protects ${u.own} king, and moving it opens a diagonal to ${at(king)}${row(m.to, us) === 2 && low(p.board[m.from + (us === 'w' ? -7 : 9)] || '') === 'n' ? `. It also takes the best square from the knight on ${at(m.from + (us === 'w' ? -7 : 9))}` : ''}`);
+  for (let s = 0; s < 64; s++) if (s !== m.from && s !== m.to && of(q.board, s) === us && 'bq'.includes(low(q.board[s]))) { const a = roam(p, s), b = roam(q, s); if (a >= 2 && b <= 1 && a - b >= 2) { const c = R.play(p, bm); if (of(c.board, s) !== us || roam(c, s) > b) { add('blocks', `this blocks ${u.own} own ${WORD[low(q.board[s])]} on ${at(s)}`); break; } } }
+  if (opening && t === 'q' && row(m.from, us) === 0 && home >= 3 && low(bm.piece) !== 'q') add('queen', 'the queen comes out early, where smaller pieces can chase it');
+  if (opening && t === 'p' && edge(m.from & 7) && home >= 2 && !(low(bm.piece) === 'p' && edge(bm.from & 7))) add('edge', `a pawn move at the edge helps neither the center nor ${u.own} pieces`);
+  return out;
+}
+// What the line after a bad move costs, when the better move would have kept it: "In this line you lose the queen for a knight."
+const bill = safe((rev, i, me) => { const p = rev.pos[i], us = p.turn, x = rev.weights[i], l = rev.looks[i + 1].lines[0]; if (!l || !x.best) return ''; const a = tally(p, [R.uci(rev.moves[i]), ...l.pv.slice(0, 12)], us), b = tally(p, x.best.pv.slice(0, 12), us), c = a.net <= -1.5 && b.net - a.net >= 1.5 ? cost(a.lost, a.won) : '', n = NAMES(us, me); return c ? `In this line ${n.is} lose${n.s} ${c}.` : ''; }, () => '');
+// A big mistake needs a big reason: small things are left out then
+const reasons = safe((rev, i, me) => once(rev, `r${i}${me || ''}`, () => { const a = clumsy(rev, i, me), keys = new Set(a.map(k => k.key)), big = rev.weights[i].loss >= 0.15, far = apart(rev, i, me), least = !big ? 0 : far.some(k => k.w >= 2.5) || bill(rev, i, me) ? 2.5 : 1.6; return [...a, ...far.filter(k => !keys.has(k.key) && k.w >= least)].sort((x, y) => stale(rev, i, me, x) - stale(rev, i, me, y)); }), () => []);
+// The same reason twice in a row says little: another one comes first then
+const stale = (rev, i, me, k) => { for (let j = i - 2; j >= Math.max(0, i - 4); j -= 2) if (Review.BAD.has(rev.names[j]) && reasons(rev, j, me)[0]?.key === k.key) return 1; return 0; };
+// The point of a line that shows only later: "after exd5 comes Nxh7, which takes the pawn on h7 for free". from: the first move of the line that may be the point
+const point = safe((p, pv, me, from = 2) => {
+  const us = p.turn, pos = [p], ms = []; for (const u of pv.slice(0, 7)) { const m = R.fromUci(pos.at(-1), u); if (!m) break; ms.push(m); pos.push(R.play(pos.at(-1), m)); }
+  for (let j = from; j < ms.length && j <= from + 2; j += 2) { const c = pos[j], net = tally(c, pv.slice(j, j + 12), us).net, k = facts(c, ms[j], {prev: ms[j - 1]}).filter(z => !z.kept && !z.minus && z.theme !== 'sacrifice' && z.theme !== 'check' && z.theme !== 'recapture' && z.theme !== 'defence').find(z => z.mate || z.rank >= 60 && (!z.win || net >= Math.min(z.win, 2)) && (!TRICK.has(z.theme) || net >= 1)); if (!k) continue;
+    const name = (n, s) => pos[n].turn === us ? s : foe(s), before = R.san(pos[j - 1], ms[j - 1]), it = R.san(c, ms[j]); return {text: `after ${name(j - 1, before)} comes ${name(j, it)}, which ${tell(k, me)}`, at: j, theme: k.theme}; }
+  return null;
+}, () => null);
+const idea2 = (rev, i, me) => { const b = rev.weights[i].best, p = rev.pos[i], z = b && point(p, b.pv, me); if (!z) return ''; const say = p.turn === me || me === undefined || !me ? z.text : z.text.split(FOE).join('\u0001').replace(/(comes |after )(\u0001?)/g, (_, w, f) => w + (f ? '' : FOE)).split('\u0001').join(''); return `The idea: ${say}.`; };
+// Why the other moves were not as good: the second choice of the engine and what is wrong with it
+const others = safe((rev, i, me) => {
+  const p = rev.pos[i], us = p.turn, [a, b] = rev.looks[i].lines, m = rev.moves[i]; const prev = rev.moves[i - 1]; if (!a || !b || a.pv[0] !== R.uci(m) || (prev && prev.captured && m.captured && prev.to === m.to)) return ''; const k = R.fromUci(p, b.pv[0]); if (!k) return ''; const s = R.san(p, k), you = me === us, name = me && !you ? foe(s) : s, u = NAMES(us, me);
+  if (b.mate < 0 && !(a.mate < 0)) return `${name} would allow checkmate in ${-b.mate}.`; const x = tally(p, a.pv.slice(0, 12), us), y = tally(p, b.pv.slice(0, 12), us), c = y.net <= -1 && x.net - y.net >= 1 ? cost(y.lost, y.won) : '', gap = pawns(a) - pawns(b), w = cost(x.won, x.lost);
+  if (c && gap >= 1) return `After ${name} instead, ${u.is} would lose ${c}.`; if (w && x.net >= 1 && x.net - y.net >= 1 && gap >= 1) return 'No other move wins material here.'; return gap >= 1.2 ? `The next best move, ${name}, was much weaker.` : '';
+}, () => '');
 // No piece is lost: what the move spoils, what the better one would have done, and how the evaluation changed
 const HINT = {king: 'Think about the safety of your king.', development: 'Which of your pieces is not playing yet?', centre: 'Look at the center.', defence: 'What do they want to do next?', threat: 'Look for a move that threatens something.', trade: 'Look at the trades.', check: 'Look at the checks!'};
 function planned(rev, i, t, {you, they, S, secret, deed}) {
   const x = rev.weights[i], b = t.bestSan, me = they ? R.other(rev.pos[i].turn) : rev.pos[i].turn, shift = they ? change(Review.flip(x.best), Review.flip(x.line), 'you', 'are') : change(x.best, x.line, you || secret ? 'you' : S, you || secret ? 'are' : 'is'), k = t.better, how = !k ? '' : k.theme !== 'sacrifice' && (t.also || []).some(z => z.take) ? act([k, ...t.also.filter(z => z !== k && z.rank >= 60)], me, 72) : deed(k), piece = WORD[low(rev.moves[i].piece)], own = you || secret ? 'your' : 'the'; if (!b) return [''];
   if (secret) return [shift, HINT[t.best.kind === 'castle' ? 'king' : k ? k.theme : ''] || (t.best.captured ? 'Look at the captures!' : /[+#]$/.test(b) ? 'Look at the checks!' : 'There is something stronger.')];
-  if (they) { const now = t.does.filter(k => k.rank >= 45 && !['sacrifice', 'trade'].includes(k.theme)), can = now.length && now[0].theme !== 'check' && t.replySan; return [can ? `Now ${foe(t.replySan)} is strong: it ${act(now, me, 60)}.` : '', shift, can ? '' : `${b} was better for them${how ? `: it ${how}` : ''}.`]; }
+  const why = reasons(rev, i, they ? me : you ? me : undefined), spoils = why[0] && !(x.loss >= 0.15 && idea2(rev, i, me) && !['king', 'development', 'passed'].includes(why[0].key)) ? why[0].text : '';
+  if (they) { const now = t.does.filter(k => k.rank >= 45 && !['sacrifice', 'trade'].includes(k.theme)), can = now.length && now[0].theme !== 'check' && t.replySan; return [spoils || bill(rev, i, me).replace(/^In this line they lose/, 'They can now lose'), (!can || x.loss >= 0.15) && !spoils && idea2(rev, i, me) ? `${b} was better for them. ${idea2(rev, i, me)}` : can ? `${spoils ? 'Answer with' : 'Now you have'} ${foe(t.replySan)}${spoils ? ': it' : ', which'} ${act(now, me, 60)}.` : `${b} was better for them${how ? `: it ${how}` : ''}.`, shift]; }
   const habit = t.castling ? `${you ? 'You' : S} cannot castle anymore after this.` : {home: `This puts the ${piece} back where it started.`, again: `This moves the ${piece} again while other pieces still wait at home.`, wall: `This loosens the pawns in front of ${own} king.`}[t.habit] || '';
-  return habit ? [habit, how ? `${b} was better: it ${how}.` : `${b} was better.`, shift] : [how ? `${b} was better: it ${how}.` : '', shift, how ? '' : `${b} was better.`];
+  const plot = idea2(rev, i, me), good = how ? `${b} was better: it ${how}.` : `${b} was better.`, now = t.does.filter(k => k.rank >= 30 && !['sacrifice', 'trade', 'check', 'recapture'].includes(k.theme)), foes = now.length && t.replySan ? `${you ? 'They' : SIDE(R.other(rev.pos[i].turn))} can answer ${foe(t.replySan)}, which ${act(now, you ? me : undefined, 60)}.` : '';
+  return habit ? [habit, good, spoils, shift] : spoils ? [spoils, good, plot || why[1] && why[1].text, shift] : foes && (bill(rev, i, me) || x.loss >= 0.12) ? [foes, bill(rev, i, me), good, plot, shift] : plot ? [good, plot, shift] : [foes, good, shift];
 }
 // ---- What a move of the game does, checked against what the engine expects next ----
 // Real threats found by the engine (rev.threats[i]: what the side that has just moved would do with another move); undefined in old reviews
@@ -446,8 +510,8 @@ function told(rev, i, me) {
   if (c === 'book') { const a = act(does, me), first = {e4: 'Straight into the center! It opens lines for the bishop and the queen.', d4: 'A solid start: the queen already protects this pawn.', c4: 'The English Opening: White controls the center from the side.', Nf3: 'Flexible: the knight controls d4 and e5.'}[i ? '' : rev.sans[0]]; return done(first || (known && known.name ? clip([known.name + '.', known.idea || (a ? `It ${a}.` : '')], 125) : a ? `${pick(['A known move.', 'Still in the book.', 'Well known.'], i >> 1)} It ${a}.` : 'A known move in this opening.'), d && d.theme !== 'check' ? d.theme : 'development'); }
   if (c === 'forced') return done(R.inCheck(p) ? 'The only legal answer to the check.' : 'The only legal move.');
   if (Review.BAD.has(c)) {
-    const t = flaw(rev, i, me), win = they && ['missed', 'missedMate', 'missedRun', 'recapture', 'plan', 'none'].includes(t.kind), open = you ? (c === 'miss' ? pick(['A missed chance!', 'So close!'], i) : '') : they && !win && t.text.length < 90 ? pick(['A chance for you!', 'Look closely!', 'They slipped.'], i) : '';
-    return done(clip([known && known.name && t.text.length < 70 ? known.name + '.' : open, t.text], 400), t.theme, you ? (c === 'blunder' ? 'oh' : 'flat') : 'open');
+    const t = flaw(rev, i, me), win = they && ['missed', 'missedMate', 'missedRun', 'recapture', 'plan', 'none'].includes(t.kind), open = you ? (c === 'miss' ? pick(['A missed chance!', 'So close!'], i) : '') : they && !win && t.text.length < 100 ? pick(['A chance for you!', 'Look closely!', 'They slipped.'], i) : '';
+    return done(clip([known && known.name && t.text.length < 70 ? known.name + '.' : t.text.length < 120 ? open : '', t.text], 400), t.theme, you ? (c === 'blunder' ? 'oh' : 'flat') : 'open');
   }
   if (c === 'tricky') { const k = R.fromUci(q, x.trap); return done(`Not the strongest move, but hard to answer: the natural ${k ? foe(R.san(q, k)) : 'reply'} is a mistake.`, 'threat'); }
   const slip = Review.mateSlip ? Review.mateSlip(x) : ''; if (slip) return done(slipped(rev, i, me, slip), R.mateKind(rev, slip === 'missed' ? i : i + 1) === 'back' ? 'backrank' : 'mate', 'flat');
@@ -455,11 +519,11 @@ function told(rev, i, me) {
   // A forced checkmate, for one side or the other
   const strong = does.filter(k => k.rank >= 45 && k.theme !== 'check'), forced = n && n <= 5 && (news || n <= 2 || !d) ? (n === 1 ? 'Checkmate comes next, whatever the answer is.' : `It forces checkmate in ${n}.`) : '', say = act(doom || forced ? strong.filter(k => k.win >= 3 || k.theme === 'promotion' || (TRICK.has(k.theme) && !k.mate)) : does, me), gone = bs && x.best.mate > 0 && x.best.mate <= 6 && !(x.line.mate > 0);
   // The better move: a missed checkmate and a missed piece are named, else it was just a little stronger
-  const bit = c === 'good' && x.loss > 0.03, big = bs && !doom && bm.captured && bm.to !== m.to && R.exchange(p, bm) - (m.captured ? Math.max(0, R.exchange(p, m)) : 0) >= 2.5, all = bs && (gone || bit || big) ? honest(rev, i, facts(p, bm, {prev: rev.moves[i - 1], ply: i}), bm, tally(p, x.best.pv.slice(0, 12), us).net, x.best.mate > 0) : null, prey = all && bm.to !== m.to && all.find(k => k.win >= 2.5), bd = gone || bit || prey ? all : null, fine = !bd ? '' : gone ? `${bs} would have forced checkmate in ${x.best.mate}.` : prey ? `${bs} would have ${past(tell(prey, me))}.` : `${bs} was a little stronger.`;
+  const bit = c === 'good' && x.loss > 0.03, big = bs && !doom && bm.captured && bm.to !== m.to && R.exchange(p, bm) - (m.captured ? Math.max(0, R.exchange(p, m)) : 0) >= 2.5, all = bs && (gone || bit || big) ? honest(rev, i, facts(p, bm, {prev: rev.moves[i - 1], ply: i}), bm, tally(p, x.best.pv.slice(0, 12), us).net, x.best.mate > 0) : null, prey = all && bm.to !== m.to && all.find(k => k.win >= 2.5), bd = gone || bit || prey ? all : null, fine = !bd ? '' : gone ? `${bs} would have forced checkmate in ${x.best.mate}.` : prey ? `${bs} would have ${past(tell(prey, me))}.` : (z => `${bs} was a little stronger${z && z.length < 80 ? `: it ${z}` : ''}.`)(act(all.filter(k => k.theme !== 'sacrifice' && k.theme !== 'check' && k.rank >= 36 && !does.some(z => z.text === k.text)), me));
   if (doom && !(last && last.line.mate < 0) && doom <= (they ? 5 : 7) && (they || you)) return done(they ? `You can force checkmate in ${doom} now! Can you see how?` : x.best.mate < 0 ? `They can force checkmate in ${doom} now. That could not be stopped anymore.` : `Now they can force checkmate in ${doom}.${bs ? ` ${bs} held out longer.` : ''}`, 'mate', they ? 'open' : 'flat');
   // A piece that can simply be taken although the mark is good: in a decided game that changes little, but it is what the player needs to see
   const loot = (l => l && l.captured && l.to !== m.to && V[low(l.captured)] >= 3 && R.exchange(q, l) - (m.captured ? V[low(m.captured)] : 0) >= 2 && (they || (c !== 'best' && c !== 'great' && brings(q, top, l) >= 2)) ? l : null)(top && top.mate === undefined ? R.fromUci(q, top.pv[0]) : null);
-  if (c === 'great' && !loot) return done(clip([pick(['The only good move here!', 'Everything else was clearly worse.'], i), forced || (say ? `It ${say}.` : '')], 125), theme, you ? 'open' : 'smile');
+  if (c === 'great' && !loot) return done(clip([pick(['The only good move here!', 'Everything else was clearly worse.'], i), forced || (say ? `It ${say}.` : ''), !forced && others(rev, i, me)], 172), theme, you ? 'open' : 'smile');
   const left = list.findIndex(k => k.theme === 'sacrifice'), grab = left > 0 && top ? R.fromUci(q, top.pv[0]) : null, offer = !forced && (left === 0 || (grab && grab.to === m.to && (they || c !== 'best') && brings(q, top, grab) >= 2)) ? given(rev, i, me) : ''; if (offer) return done(clip([offer, gone && fine], 130), 'sacrifice', you && now <= 4 ? 'flat' : 'smile');
   // The first word fits the move: warm for good ones, a warning for threats, nothing at all in a lost position
   const warm = d && !d.minus && !(d.theme === 'file' && kind !== 'r') && CHEER[d.theme] && (d.theme !== 'promotion' || m.promo === 'q') ? CHEER[d.theme] : null, alarm = d && ALARM.has(d.theme) && !d.kept && d.rank >= 60 && now > -1.5;
@@ -470,11 +534,11 @@ function told(rev, i, me) {
     const tail = gone ? fine : they ? '' : prey ? fine : up ? (gets.length + bs.length + up.length < 105 ? `${bs} was better: it ${up}.` : `${bs} was better.`) : now <= -4 ? 'The game was hard to save anyway.' : now >= 4 ? (you ? 'You are still winning, but keep your pieces safe!' : 'The lead is big enough.') : now >= 0 ? `${you ? 'You get' : S + ' gets'} enough back for it.` : '', room = does.length + gets.length + (gone || up || prey ? tail.length : 0) < 122;
     return done(clip([they && room ? cheer : '', room ? does : '', room ? gets : cap(gets.replace(/^But /, '')), tail], 128), they ? 'free' : 'hanging', they ? 'open' : now > 4 ? 'smile' : 'flat');
   }
-  if (say) return done(clip([cheer, d.theme === 'trade' && say === tell(d, me) && say.startsWith('trades ') && kind === low(m.captured) ? `${cap(say.slice(7).replace(/^\w+/, w => w + ' come off the board'))}.` : `It ${say}.`, fine], 132));
+  if (say) return done(clip([cheer, d.theme === 'trade' && say === tell(d, me) && say.startsWith('trades ') && kind === low(m.captured) ? `${cap(say.slice(7).replace(/^\w+/, w => w + ' come off the board'))}.` : `It ${say}.`, fine || (c === 'best' && x.gap >= 0.08 ? others(rev, i, me) : '')], 172));
   // Nothing to see on the board: the better move, or what could come next
-  const better = bd && !gone && !prey && act(bd.filter(k => k.theme !== 'sacrifice' && k.rank >= 40), me), then = fine || doom || (you && now <= -4) ? '' : coming(rev, i), calm = doom ? QUIET.mated : you ? (now <= -4 ? QUIET.hard : now >= 4 ? QUIET.won : QUIET.fair) : they ? QUIET.theirs : QUIET.none;
-  if (they && then) return done(`${pick(['A quiet move.', 'Nothing dramatic.', 'A small move.'], i >> 1)} ${pick([`Maybe they want to play ${then} next.`, `Their next idea could be ${then}.`], i >> 2)}`);
-  return done(clip([fine && now <= -4 && you ? 'A tough position.' : pick(calm, i >> 1), better ? `${bs} was a little stronger: it ${better}.` : fine, then && `${then} could come next.`], 118));
+  const better = bd && !gone && !prey && act(bd.filter(k => k.theme !== 'sacrifice' && k.rank >= 40), me), then = fine || doom || (you && now <= -4) ? '' : coming(rev, i), after = then ? plan(rev, i, me) : '', calm = doom ? QUIET.mated : you ? (now <= -4 ? QUIET.hard : now >= 4 ? QUIET.won : QUIET.fair) : they ? QUIET.theirs : QUIET.none;
+  if (they && then) return done(`${pick(['A quiet move.', 'Nothing dramatic.', 'A small move.'], i >> 1)} ${pick([`Maybe they want to play ${then} next${after}.`, `Their next idea could be ${then}${after}.`], i >> 2)}`);
+  return done(clip([fine && now <= -4 && you ? 'A tough position.' : pick(calm, i >> 1), better ? `${bs} was a little stronger: it ${better}.` : fine, then && `A good plan is ${then}${after}.`], 172));
 }
 // If the words for a move cannot be found: what the mark itself says
 const PLAIN = {brilliant: 'Nothing else was as strong.', great: 'Nothing else was as strong.', best: 'Nothing else was stronger.', excellent: 'Hardly anything was stronger.', good: 'A playable move.', book: 'A known move in this opening.', forced: 'The only legal move.', tricky: 'Not the strongest move, but hard to answer.'};
@@ -484,11 +548,39 @@ function coming(rev, i) {
   const q = rev.pos[i + 1], line = rev.looks[i + 1].lines[0]; if (!line || line.pv.length < 2 || R.inCheck(q)) return ''; const r = R.fromUci(q, line.pv[0]), open = pass(q), k = R.fromUci(open, line.pv[1]), next = r && R.fromUci(R.play(q, r), line.pv[1]); if (!k || !next || next.captured || k.captured) return '';
   return R.san(open, k);
 }
+// ... and what for: ": it opens the way for your bishop on f1"
+const plan = safe((rev, i, me) => { const q = pass(rev.pos[i + 1]), k = R.fromUci(q, rev.looks[i + 1].lines[0].pv[1]), d = act(facts(q, k, {ply: i + 2}).filter(z => !z.minus && !z.kept && z.rank >= 30 && !['check', 'sacrifice'].includes(z.theme)), me); return d ? `: it ${d}` : ''; }, () => '');
 // A checkmate missed or allowed by a move that changes nothing about who wins
 function slipped(rev, i, me, slip) {
   const x = rev.weights[i], p = rev.pos[i], q = rev.pos[i + 1], us = p.turn, you = us === me, they = !!me && !you, best = x.best && R.fromUci(p, x.best.pv[0]), b = best ? R.san(p, best) : '', line = rev.looks[i + 1].lines[0], r = line && R.fromUci(q, line.pv[0]), s = r ? foe(R.san(q, r)) : '';
   if (slip === 'missed') { const k = x.best.mate; return you ? (k === 1 ? `You are still winning, but ${b} was checkmate at once!` : `You are still winning, but there was checkmate in ${k}, starting with ${b}.`) : they ? (k === 1 ? `They could have ended it at once: ${b} was checkmate.` : `They had a quicker way: checkmate in ${k}, starting with ${b}.`) : k === 1 ? `Still winning, but ${b} was checkmate at once.` : `Still winning, but there was checkmate in ${k}, starting with ${b}.`; }
   const k = line.mate; return they ? (k === 1 ? `Now you have checkmate: ${s}!` : `Now you can force checkmate in ${k}. Start with ${s}!`) : clip([k === 1 ? `This allows checkmate with ${s}.` : `This allows checkmate in ${k}, starting with ${s}.`, b && b !== rev.sans[i] ? `${b} held out longer.` : ''], 120);
+}
+// ---- The whole answer to "Why?" ----
+// {title, parts: [{key, title, text, list, line, u}]}: what the move does, what goes wrong, the better move, what else was there, the two positions side by side, and what to remember.
+// line: moves played out one by one, [{san, white, text}]; u: the same moves for the board, from the position before the move; table: [[what, after the move, after the better one]]
+function played(p, us, me, prev, n = 5) {
+  let q = p, last = prev; const out = []; for (const u of us.slice(0, n)) { const m = R.fromUci(q, u); if (!m) break; const next = R.play(q, m), over = R.inCheck(next) && !R.legal(next).length, back = last && last.captured && m.captured && last.to === m.to, d = act(facts(q, m, {prev: last}).filter(k => !k.minus && k.theme !== 'sacrifice' && k.rank >= 20), me), text = over ? 'Checkmate!' : back ? `It takes back on ${at(m.to)}.` : d ? `It ${d}.` : m.captured ? `It takes the ${WORD[low(m.captured)]}.` : 'A quiet move.'; out.push({san: R.san(q, m), white: q.turn === 'w', text}); last = m; q = next; if (over) break; }
+  return out;
+}
+const HOLD = {3: 'winning', 2: 'much better', 1: 'a little better', 0: 'even', '-1': 'a little worse', '-2': 'much worse', '-3': 'losing'};
+function explain(rev, i, me) {
+  const p = rev.pos[i], q = rev.pos[i + 1], m = rev.moves[i], us = p.turn, x = rev.weights[i], c = rev.names[i], bad = Review.BAD.has(c), say = comment(rev, i, me), reply = rev.looks[i + 1].lines[0], bm = x.best && R.fromUci(p, x.best.pv[0]), bs = bm ? R.san(p, bm) : '', same = bm && R.uci(bm) === R.uci(m), prev = rev.moves[i - 1] || null, u = R.uci(m), parts = [], add = (key, title, o) => { if (o.text || o.list?.length || o.line?.length || o.table?.length) parts.push({key, title, ...o}); }, S = NAMES(us, me);
+  const does = shown(rev, i).filter(k => k.theme !== 'sacrifice').slice(0, 4).map(k => cap(tell(k, me)) + '.');
+  if (bad) {
+    const why = reasons(rev, i, me).slice(0, 3).map(k => k.text), t = flaw(rev, i, me), solid = !['plan', 'none'].includes(t.kind), foeC = R.other(us), r = reply && R.fromUci(q, reply.pv[0]), ans = r ? act(facts(q, r, {prev: m, ply: i + 1}).filter(k => !k.minus && k.rank >= 20 && !['sacrifice', 'check'].includes(k.theme)), me) : '', turn = me === foeC ? change(Review.flip(x.best), Review.flip(x.line), 'you', 'are') : change(x.best, x.line, S.is, me ? 'are' : 'is');
+    add('wrong', 'What goes wrong', solid ? {text: t.text, list: why.slice(0, 2)} : {list: [...why, !why.length && ans ? `${cap(NAMES(foeC, me).is)} can answer ${me === foeC || !me ? R.san(q, r) : foe(R.san(q, r))}, which ${ans}.` : '', bill(rev, i, me), turn].filter(Boolean)});
+    if (reply && !rev.over[i + 1]) add('next', 'What can happen next', {line: played(q, reply.pv, me, m), u: [u, ...reply.pv.slice(0, 5)], cls: c});
+  } else add('good', c === 'book' || c === 'forced' ? 'About this move' : 'Why it is good', {text: say.text, list: does.filter(s => !say.text.includes(s.slice(0, -1).replace(/^\w/, a => a.toLowerCase())))});
+  if (bm && !same && c !== 'book') { const d = honest(rev, i, facts(p, bm, {prev, ply: i}), bm, tally(p, x.best.pv.slice(0, 12), us).net, x.best.mate > 0).filter(k => k.theme !== 'sacrifice').slice(0, 3).map(k => cap(tell(k, me)) + '.'), z = idea2(rev, i, me); add('better', bad ? `Why ${bs} is better` : `Also strong: ${bs}`, {list: z ? [...d, z] : d, line: played(p, x.best.pv, me, prev), u: x.best.pv.slice(0, 6), cls: 'best'}); }
+  if (same) add('else', 'And the other moves?', {text: others(rev, i, me)});
+  // Side by side, a few moves later: only what differs
+  if (bad && bm && !same && reply && !rev.over[i + 1]) {
+    const A = later(p, [u, ...reply.pv]), B = later(p, x.best.pv), a = traits(A, us), b = traits(B, us), y = traits(A, R.other(us)), z = traits(B, R.other(us)), rows = [], row1 = (n, f, g, more = 1) => { if (f !== g && more > 0) rows.push([n, String(f), String(g)]); }, gain = P => R.material(P.board, us) - R.material(P.board, R.other(us)), bal = P => { const d = Math.round(gain(P)); return d ? (d > 0 ? '+' : '−') + Math.abs(d) : 'equal'; };
+    row1('Position', x.line.mate < 0 ? `mate in ${-x.line.mate}` : HOLD[level(x.line)], x.best.mate > 0 ? `mate in ${x.best.mate}` : HOLD[level(x.best)]); row1('Material', bal(A), bal(B), gain(B) - gain(A)); if (i < 30 && Review.force(p.board) > 40) { row1('Knights and bishops out', `${a.out} : ${y.out}`, `${b.out} : ${z.out}`, b.out - z.out - a.out + y.out); row1('King', a.safe ? 'castled' : 'in the center', b.safe ? 'castled' : 'in the center', b.safe - a.safe); row1('Pawns in the center', `${a.centre.length} : ${y.centre.length}`, `${b.centre.length} : ${z.centre.length}`, b.centre.length - z.centre.length - a.centre.length + y.centre.length); }
+    const f = reach(A, us), g = reach(B, us); if (g - f >= 6) row1('Squares for the pieces', f, g); add('table', 'A few moves later', {table: rows, names: [rev.sans[i], bs]});
+  }
+  const k0 = bad && reasons(rev, i, me)[0], own = {rim: 'development', room: 'development', blocks: 'development', queen: 'development', edge: 'development', centre: 'centre', king: 'king', development: 'development', passed: 'passed', file: 'file'}, topic = say.theme === 'plan' && k0 && own[k0.key] || say.theme, th = THEME[topic]; if (th && c !== 'forced') add('rule', 'Remember', {text: th[2], theme: topic}); return {title: `${rev.sans[i]} ${say.head}`.replace(/!$/, ''), cls: c, parts, you: S.is};
 }
 // ---- Practice ----
 // A small review of one try: p the position, u the move, best the best line there, reply the answer to the try
@@ -520,6 +612,9 @@ function lessons(rev, me, {lostOnTime = false} = {}) {
     return {...g, title, text: `${p.full}${p.turn === 'w' ? '.' : '…'} ${rev.sans[i]}: ${f.text.replace(/\u2060/g, '')} ${f.kind.startsWith('missed') && CHANCE[g.theme] || rule}`};
   });
 }
+// Skills that a player has shown in a game: [{theme, plies}], one for each kind, with the moves that show it
+const SHOWN = new Set(['fork', 'pin', 'skewer', 'discovered', 'mate', 'backrank', 'sacrifice', 'promotion', 'defence', 'free', 'king', 'passed']);
+const showed = (rev, me) => { const got = new Map(); rev.moves.forEach((m, i) => { if (rev.pos[i].turn !== me || !['brilliant', 'great', 'best'].includes(rev.names[i])) return; const t = comment(rev, i, me).theme; if (!SHOWN.has(t) || (t === 'free' && (!m.captured || V[low(m.captured)] < 3))) return; if (!got.has(t)) got.set(t, []); got.get(t).push(i); }); return [...got].map(([theme, plies]) => ({theme, plies})); };
 // What went well: the best moments of a player
 function praise(rev, me) { const i = rev.names.findIndex((c, k) => c === 'brilliant' && rev.pos[k].turn === me), k = i >= 0 ? i : rev.names.findIndex((c, j) => c === 'great' && rev.pos[j].turn === me); return k >= 0 ? k : -1; }
 // The sentence at the top of the report. The result may be missing (a pasted game): then the last position decides
@@ -543,6 +638,6 @@ function verdict(rev, me, {result, reason} = {}) {
 // For the other parts of the app: kind in the few words they know, sub: exactly
 const KIND = {answer: 'plan', missedRun: 'missed', recapture: 'missed', letsRun: 'loses'}, why = (rev, i) => { const t = trouble(rev, i); return {...t, kind: KIND[t.kind] || t.kind, sub: t.kind}; };
 const none = () => [], empty = () => '';
-globalThis.Coach = {FOE, comment, passed, judge: safe(judge, () => 'There is something stronger.'), trouble: why, deeds, settle: safe(settle, () => ({won: [], lost: [], ply: 0, net: 0, steps: []})), price: safe(price, empty), lessons: safe(lessons, none), praise, verdict: safe(verdict, () => "Let's go through the game!"), isKey, ideaOf,
+globalThis.Coach = {FOE, comment, passed, judge: safe(judge, () => 'There is something stronger.'), trouble: why, deeds, settle: safe(settle, () => ({won: [], lost: [], ply: 0, net: 0, steps: []})), price: safe(price, empty), lessons: safe(lessons, none), praise, showed: safe(showed, none), explain: safe(explain, (rev, i) => ({title: 'Why?', cls: rev.names[i], parts: []})), verdict: safe(verdict, () => "Let's go through the game!"), isKey, ideaOf,
   THEME, HEAD, WORD, wins: safe(wins, none), hits: safe(hits, none), through: safe(through, none), solution: safe(solution, empty), gains: safe(gains, empty), flaw, mateLook: safe(mateLook, empty)};
 })();

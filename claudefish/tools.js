@@ -390,7 +390,7 @@ async function findings(data) {
       for (const [t, v] of Object.entries(isRow(z.th) ? z.th : {})) { const tries = Array.isArray(v) ? int(v[0], 0, 1e5) : 0, was = p.themes?.[t]; if (tries > num(was?.n) && rows?.some(x => String(x[3]).split('|').includes(t))) (p.themes ||= {})[t] = {n: tries, ok: int(v[1], 0, tries), at: Math.max(at, num(was?.at) + 1)}; }
       Object.assign(p, sum); p.max = {...p.max, ...sum}; return 'puzzles';
     });
-    const rush = int(z.rushBest, 0, 500), best = num(p.rush?.['3']); if (rush) add('rush', 'rush', 'Puzzle Rush', `Best score ${rush} in 3 minutes`, rush > best ? 1 : 0, () => { (p.rush ||= {})['3'] = rush; return 'puzzles'; });
+    const rush = int(z.rushBest, 0, 500), best = num(p.rush?.['3']); if (rush) add('rush', 'rush', 'Puzzle Sprint', `Best score ${rush} in 3 minutes`, rush > best ? 1 : 0, () => { (p.rush ||= {})['3'] = rush; return 'puzzles'; });
   }
   // Openings: a line was learned as White first and then as Black. Here it belongs to one side, and it counts as learned when that side was finished.
   const deck = data.bookDeck; if (isRow(deck) && isRow(deck.p)) {

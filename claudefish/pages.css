@@ -96,3 +96,7 @@ dialog.ending { max-width: none; max-height: none; width: 100%; height: 100%; ma
   dialog.ending { width: 100%; height: 100%; max-height: none; margin: 0; border-radius: 0; } .ending .cloth2 { width: 100vw; height: 82%; opacity: .75; } .ending .sums, .ending .pair { position: relative; }
   .ending-in { max-width: 860px; display: grid; grid-template: auto 1fr / 1fr 1fr; column-gap: 34px; } .ending-bar { grid-column: 1 / -1; } .ending-a, .ending-b { display: flex; flex-direction: column; min-width: 0; } .ending-a { justify-content: center; } .ending .pair { margin-top: 14px; }
 }
+
+/* The end of a game: sparks for a win, one big rating */
+.sparks { position: absolute; left: 50%; top: 0; width: 100vw; height: 330px; transform: translateX(-50%); pointer-events: none; overflow: hidden; } .sparks i { position: absolute; width: var(--s); height: var(--s); border-radius: 50%; background: var(--c); opacity: .75; animation: spark 4.8s linear infinite; animation-delay: var(--d); } @keyframes spark { from { transform: translateY(-40px); opacity: 0; } 20% { opacity: .85; } to { transform: translateY(90px); opacity: 0; } } @media (prefers-reduced-motion: reduce) { .sparks { display: none; } }
+.sums.one { grid-template-columns: 1fr; } .sums.one b { display: inline-block; font-size: 46px; } .sums.one b .change { font-size: 16px; } .sums .cups { font-size: 13px; font-weight: 600; margin-top: 6px; color: #a3a19e; } .kinds .wait { background: none; } .kinds .wait .mark { width: 28px; height: 28px; } @media (max-height: 760px) { .sums.one b { font-size: 34px; } }
