@@ -56,7 +56,7 @@ const Store = {
   take(list) {
     for (const g of Array.isArray(list) ? list : []) {
       if (g?.gone && typeof g.id === 'string') { if ((g.saved || 0) > (this.gone.get(g.id) || 0)) this.gone.set(g.id, g.saved); if ((this.games.get(g.id)?.saved || 0) <= g.saved) this.games.delete(g.id); continue; }
-      if (!sound(g) || (this.gone.get(g.id) || 0) >= (g.saved || 1)) continue; const old = this.games.get(g.id); if (!old) { this.games.set(g.id, copy(g)); continue; }
+      if (!sound(g) || (this.gone.get(g.id) || 0) >= (g.saved || 1)) continue; const old = this.games.get(g.id); if (!old) { this.games.set(g.id, copy(g)); continue; } if (old.random && (old.moves !== g.moves || old.start !== g.start)) { if ((g.saved || 0) > (old.saved || 0)) this.games.set(g.id, copy(g)); continue; }  // another try in the same place
       const drills = old.drills || [], newer = (g.saved || 0) > (old.saved || 0); if (newer) Object.assign(old, copy(g), {drills: g.drills || old.drills ? drills : undefined});
       for (const d of g.drills || []) { const mine = drills.find(x => x.ply === d.ply); if (!mine) { if (newer) drills.push({...d}); } else if ((d.at || 0) > (mine.at || 0) || (newer && !d.at && !mine.at)) Object.assign(mine, d); }  // the last try counts
     }
@@ -98,8 +98,9 @@ const Store = {
   },
   // The browser's own copy: the newest games, and every game that is not yet written to the account or the folder (it would exist nowhere else).
   // Inside a website only a few: the games are in the browser's database there, and this small store is shared with the site, which needs its room.
-  keep() { const waits = g => this.dirty.has('game ' + g.id) || this.writes.has('game ' + g.id); let list = (atHome() ? !atHome().keeps : atSite() ? !this.cloud : !globalThis.claude?.use) ? this.sorted().slice(0, 300) : this.sorted().filter((g, i) => i < (atSite() ? 8 : 80) || waits(g)); const n = list.length; while (list.length && !write('.games', list)) list = list.slice(0, Math.floor(list.length * 0.7)); if (!n) write('.games', []); this.kept = list.length > 0 || !n; write('.gone', Object.fromEntries([...this.gone].slice(-200))); },
-  sorted() { return [...this.games.values()].sort((a, b) => b.at < a.at ? -1 : 1); },
+  keep() { const waits = g => this.dirty.has('game ' + g.id) || this.writes.has('game ' + g.id); let list = (atHome() ? !atHome().keeps : atSite() ? !this.cloud : !globalThis.claude?.use) ? this.sorted(true).slice(0, 300) : this.sorted(true).filter((g, i) => i < (atSite() ? 8 : 80) || waits(g)); const n = list.length; while (list.length && !write('.games', list)) list = list.slice(0, Math.floor(list.length * 0.7)); if (!n) write('.games', []); this.kept = list.length > 0 || !n; write('.gone', Object.fromEntries([...this.gone].slice(-200))); },
+  // The newest first. Tries of a random position (g.random, see random.js) are no whole games: they stay out of statistics, history and plans, unless all is true
+  sorted(all = false) { return [...this.games.values()].filter(g => all || !g.random).sort((a, b) => b.at < a.at ? -1 : 1); },
   saveGame(g) { if (this.gone.has(g.id)) return; if (atSite() && !this.asked) { this.asked = true; try { navigator.storage?.persist?.().catch(() => {}); } catch { /* an old browser */ } }  // asks the browser not to clear this site's data when room gets short
     g.saved = Date.now(); this.games.set(g.id, g); this.dirty.add('game ' + g.id); this.keep(); this.push('game', g.id); this.changed(); },
   // Many at once, from the player's account elsewhere
@@ -120,7 +121,7 @@ const Store = {
   // The game in progress: in memory, in the browser (older games make room for it) and every few seconds in the storage
   now: {
     kept: true, timer: 0, get: () => { const n = going(read('.now', null)); return n && !Store.games.has(n.id) ? n : null; },
-    set(v) { const n = v ? {...plain(v), at: Date.now()} : {over: true, at: Date.now()}; let ok = write('.now', n), list = Store.sorted().slice(0, 80); while (!ok && list.length) { list = list.slice(0, Math.floor(list.length / 2)); try { localStorage.setItem(LOCAL + '.games', JSON.stringify(list)); } catch { /* no room at all */ } ok = write('.now', n); } this.kept = ok; if (!v) { this.timer ||= 1; this.send(); } else this.timer ||= setTimeout(() => this.send(), 6000); },
+    set(v) { const n = v ? {...plain(v), at: Date.now()} : {over: true, at: Date.now()}; let ok = write('.now', n), list = Store.sorted(true).slice(0, 80); while (!ok && list.length) { list = list.slice(0, Math.floor(list.length / 2)); try { localStorage.setItem(LOCAL + '.games', JSON.stringify(list)); } catch { /* no room at all */ } ok = write('.now', n); } this.kept = ok; if (!v) { this.timer ||= 1; this.send(); } else this.timer ||= setTimeout(() => this.send(), 6000); },
     send() { if (!this.timer) return; clearTimeout(this.timer); this.timer = 0; Store.push('now'); },
   },
   // What the player has to know: '' when all is well

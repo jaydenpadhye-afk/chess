@@ -22,6 +22,12 @@ function slipsOf(g) {
   } catch (e) { console.warn(e); } checked.set(g.id, {tag, list: out}); return out;
 }
 const slips = () => { const l = Store.sorted().filter(g => g.me && g.data && g.drills?.length), c = l.filter(g => g.cc), used = new Set(list().map(x => x.fen)); return (c.length ? c : l).flatMap(slipsOf).filter(x => !used.has(x.fen)); };
+// The last PLACES tries are kept as games (random: the position's id), so that each has a full Game Review. The oldest one makes room for the next.
+const PLACES = 30, played = () => Store.sorted(true).filter(g => g.random);
+function keepTry(x, moves, level, won, reason) {
+  if (!moves.length) return ''; const have = new Map(played().map(g => [g.id, g])), ids = Array.from({length: PLACES}, (_, i) => 'rt' + i).filter(id => !Store.gone.has(id)), id = ids.find(i => !have.has(i)) || ids.sort((a, b) => have.get(a).at < have.get(b).at ? -1 : 1)[0] || 'rt' + Date.now().toString(36);
+  const foe = x.me === 'w' ? 'b' : 'w'; Study.forget(id); Store.saveGame({id, v: 1, random: x.id, vs: x.vs || '', at: new Date().toISOString(), me: x.me, start: x.fen, moves: moves.join(' '), [x.me]: {name: Store.profile.name || 'You', rating: Store.level(), me: true}, [foe]: {name: 'Claudefish', rating: level, bot: 'claudefish'}, result: reason === 'draw' ? '1/2-1/2' : won === (x.me === 'w') ? '1-0' : '0-1', reason, mode: 'random'}); return id;
+}
 const dice = n => Math.floor(crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32 * n);
 // Looks for a position in which the player can still win: about equal up to clearly better, and no quick checkmate. alive(): somebody still waits for it
 async function draw(src, alive) {
@@ -54,6 +60,7 @@ screens.random = root => {
       h('h2', {class: 'h2'}, 'Positions From'), choice('Positions from', [['slips', 'My Mistakes', h('small', {}, left ? `${left} left` : [...checked.values()].some(c => c.list.length) ? 'All replayed' : 'None yet')], ['mine', 'My Games', h('small', {}, n ? count(n, 'game') : 'None yet')], ['engines', 'Engine Games']], o.from === 'engines' || !n && !left ? 'engines' : left && (o.from === 'slips' || !n) ? 'slips' : 'mine', v => { if (v === 'slips' && !slips().length) { show(); return toast(!own().length ? 'Connect your chess.com account first.' : [...checked.values()].some(c => c.list.length) ? 'You have replayed them all. New ones come with your next games.' : 'Your games are not reviewed yet. Open one of them, or leave the app open for a while.'); } if (v === 'mine' && !own().length) { show(); return toast(Account.on ? 'Your games are still on their way.' : 'Connect your chess.com account first.'); } setOpt('from', v); show(); }), !Account.on && h('button', {class: 'plain wide-button', style: 'margin-top:10px', onclick: () => go('account')}, icon('userplus'), 'Connect Your chess.com Account'),
       h('h2', {class: 'h2'}, 'Opponent'), choice('Opponent', [['easy', 'Easier'], ['mine', 'My Level'], ['hard', 'Harder'], ['full', 'Full Power']].map(([k, t]) => [k, t, h('small', {}, k === 'full' ? 'Max' : levelOf(k))]), o.foe, v => setOpt('foe', v)),
       h('h2', {class: 'h2'}, 'You Fail After'), choice('You fail after', [['blunder', 'Blunders', h('small', {}, 'Only those')], ['mistake', 'Mistakes', h('small', {}, `${SLIPS} inaccuracies OK`)], ['inaccuracy', 'Any Slip', h('small', {}, 'None allowed')]], o.rule, v => setOpt('rule', v)), h('div', {style: 'height:10px'}), toggle('Claudefish resigns', 'When you are far ahead. Off: play to checkmate.', o.resign, v => setOpt('resign', v)),
+      played().length > 0 && section('Game Reviews', {count: played().length}), played().length > 0 && h('div', {class: 'history'}, played().slice(0, 5).map(UI.gameRow)),
       won.length > 0 && section('Won', {count: won.length}), won.length > 0 && h('div', {class: 'entries'}, won.slice(0, 8).map(row))].filter(Boolean)); body.view.scrollTop = at;
   }
   show(); const state = () => own().length + ':' + slips().length; let was = state(); const on = () => { if (!gone && state() !== was) { was = state(); show(); } }; Store.watchers.add(on); return () => { gone = true; Store.watchers.delete(on); };
@@ -83,18 +90,24 @@ screens.randomplay = (root, args = {}) => {
   // What the engine thinks about the position in front of the player; worked out while the player thinks
   function look(p) { const k = R.toFen(p); if (!looks.has(k)) { const job = Engine.load().then(() => Engine.search({fen: k, lines: 3, nodes: 150000}, 1, GROUP)); job.catch(() => looks.delete(k)); looks.set(k, job); } return looks.get(k); }
   const tools = () => {
-    if (mode === 'lost') return b.tools(b.tool('best', 'Best Move', best, !!fail?.card), b.tool('lens', 'Analysis', analyse), h('button', {class: 'go', style: 'font-size:17px', onclick: fresh}, 'Next Position')); if (mode === 'won') return b.tools(b.tool('lens', 'Analysis', analyse), h('button', {class: 'go', style: 'font-size:17px', onclick: fresh}, 'Next Position'));
+    const review = () => args.over ? b.tool('best', 'Game Review', () => go('report', {id: args.over})) : b.tool('lens', 'Analysis', analyse);
+    if (mode === 'lost') return b.tools(fail?.card && b.tool('hint', 'Best Move', best), review(), h('button', {class: 'go', style: 'font-size:17px', onclick: fresh}, 'Next Position')); if (mode === 'won') return b.tools(review(), h('button', {class: 'go', style: 'font-size:17px', onclick: fresh}, 'Next Position'));
     if (mode === 'none') return b.tools(b.go('Try Again', fresh)); b.tools(b.tool('hint', 'Hint', giveHint, mode === 'mine'), b.tool('right', 'Skip', skip, mode === 'mine'));
   };
   const analyse = () => go('analysis', {start: x.fen, moves: moves.slice(), flip: board.flip});
   // ---- A new position, or one from before ----
   async function open() {
-    const my = ++turn; if (args.id && rows()[args.id] && R.fromFen(rows()[args.id].fen)) x = {id: args.id, ...rows()[args.id]};
+    const my = ++turn, was = args.over && Store.games.get(args.over); if (was?.random) return ended(was); delete args.over; if (args.id && rows()[args.id] && R.fromFen(rows()[args.id].fen)) x = {id: args.id, ...rows()[args.id]};
     else {
       mode = 'none'; b.say(Engine.ready ? 'I am looking for a good one…' : 'One moment, Claudefish is loading…', 'smile'); b.tools(); const old = returning(); if (old) { args.id = old.id; delete args.moves; x = old; } else { let y = null, bad = ''; try { y = await draw(o.from, () => !gone && my === turn); } catch (e) { if (e?.dropped) return; console.warn(e); bad = 'Claudefish could not load. Please check your connection.'; } if (gone || my !== turn) return;
       if (!y) { b.say(bad || 'I found no position that you can still win. Play a few more games, or choose engine games.', 'flat'); return tools(); } args.id = 'r' + Date.now().toString(36); delete args.moves; x = {id: args.id, ...put(args.id, y)}; }
     }
     start = R.fromFen(x.fen); if (x.win) x = {...x, tries: 0, slip: '', over: true};  /* won before: this time it is only for fun, and the first result stays */ board.turn(x.me === 'b'); begin(args.moves);
+  }
+  // Back from the review: the try is over, and nothing runs until the player goes on
+  function ended(g) {
+    x = {tries: 1, ...rows()[g.random], id: g.random, fen: g.start, me: g.me}; start = R.fromFen(g.start); poses = [start]; keys = [R.keyOf(start)]; sans = []; moves = []; for (const u of g.moves.split(' ')) if (!add(u)) break; const win = UI.outcome(g) === 'win'; mode = win ? 'won' : 'lost'; board.turn(g.me === 'b'); board.set(now(), {animate: false}); board.mine = ''; paint(); showTime();
+    b.say([h('div', {class: 'line'}, mark(win ? 'great' : 'miss'), h('b', {}, win ? 'You Won This One' : 'This Try Is Over')), h('p', {}, win ? 'Ready for the next position?' : 'The position comes back later. Ready for the next one?')], 'smile'); facts(); tools();
   }
   function begin(old) {
     turn++; Engine.drop(GROUP); looks = new Map(); poses = [start]; keys = [R.keyOf(start)]; sans = []; moves = []; hint = fail = null; ahead = 0; for (const u of Array.isArray(old) ? old : []) if (!add(u)) break; args.moves = moves.slice(); slips = args.slips = moves.length ? args.slips || 0 : 0; board.set(now(), {animate: !old});
@@ -106,7 +119,7 @@ screens.randomplay = (root, args = {}) => {
   // ---- The player's move and its verdict ----
   async function mine(m) {
     if (mode !== 'mine' || gone) return; const my = ++turn, p = now(), u = R.uci(m), prev = lastMove(); mode = 'check'; board.mine = ''; add(u); args.moves = moves.slice(); board.set(now(), {animate: !board.dropped}); board.dropped = false; paint(); Sound.forMove(p, m, now()); tools();
-    const end = R.ending(now(), keys); if (end === 'checkmate') return setTimeout(() => { if (!gone && my === turn) won('Checkmate!'); }, 500); if (end) return lose({cls: 'miss', title: 'Only a Draw', words: `${{stalemate: 'This is stalemate: the king has no move, but it is not in check.', repetition: 'The same position came three times.', fifty: 'Fifty moves without a capture or a pawn move.', material: 'There are not enough pieces left to win.'}[end]} You need a win.`});
+    const end = R.ending(now(), keys); if (end === 'checkmate') return setTimeout(() => { if (!gone && my === turn) won('Checkmate!'); }, 500); if (end) return lose({cls: 'miss', end: 'draw', title: 'Only a Draw', words: `${{stalemate: 'This is stalemate: the king has no move, but it is not in check.', repetition: 'The same position came three times.', fifty: 'Fifty moves without a capture or a pawn move.', material: 'There are not enough pieces left to win.'}[end]} You need a win.`});
     const slow = setTimeout(() => { if (!gone && my === turn) b.say('Let me check that…'); }, 700); let v, card, loss;
     try {
       const r = await look(p), l = r.lines[0]; card = {p, prev: prev?.piece ? prev : null, best: l.pv[0], line: l.pv.slice(1), lines: r.lines, played: '', k: Review.slope(Store.level()), theme: 'tactic', white: white(), ply: 99}; v = u === l.pv[0] ? null : await Study.judge(card, u); loss = lossOf(v, card.k);
@@ -119,13 +132,13 @@ screens.randomplay = (root, args = {}) => {
   // How much of the chance to win a move gives away. A longer checkmate is no mistake as long as the win is safe.
   const worth = l => l.mate !== undefined ? (l.mate > 0 ? 900 : -900) : Math.max(-900, Math.min(900, l.cp)), lossOf = (v, k) => !v?.ref || !v.now ? 0 : Math.max(0, Review.chanceOf({cp: worth(v.ref)}, k) - Review.chanceOf({cp: worth(v.now)}, k));
   function lose(f) {
-    fail = f; mode = 'lost'; board.mine = ''; const n = moves.length, m = n ? R.fromUci(poses[n - 1], moves[n - 1]) : null, san = sans.at(-1); note({tries: (x.tries || 0) + 1, slip: f.u ? san : '', done: Date.now()}); delete args.id; showTime(); Store.active('random'); args.moves = []; Sound.play('bad'); let words = f.words, arrows = [];
+    fail = f; mode = 'lost'; board.mine = ''; args.over = keepTry(x, moves, level, false, f.late ? 'time' : f.end || 'mistake'); const n = moves.length, m = n ? R.fromUci(poses[n - 1], moves[n - 1]) : null, san = sans.at(-1); note({tries: (x.tries || 0) + 1, slip: f.u ? san : '', done: Date.now()}); delete args.id; showTime(); Store.active('random'); args.moves = []; Sound.play('bad'); let words = f.words, arrows = [];
     if (f.card && f.u) { words = Study.fallout(f.card, f.u, f.v).text; if (f.cls === 'inaccuracy' && o.rule === 'mistake' && slips > SLIPS) words = `That was inaccuracy number ${slips}, and ${SLIPS} are allowed. ${words}`; const r = f.v.now?.pv?.[0] && R.fromUci(now(), f.v.now.pv[0]); if (r) arrows = [{from: r.from, to: r.to, colour: '#facb46d9'}]; }
     const l = f.v?.now && !f.v.now.end ? (white() ? f.v.now : Review.flip(f.v.now)) : null; paint(f.late ? {} : {tint: Icons.COLOUR[f.cls] + '80', badge: m ? [m.to, Icons.badge(f.cls)] : null, arrows}); b.say([f.title ? h('div', {class: 'line'}, mark(f.cls), h('b', {}, f.title)) : Study.headline(f.cls, san, white(), Coach.HEAD[f.cls], l && Review.show(l)), text(words)], f.cls === 'blunder' ? 'oh' : 'flat'); facts(); tools();
   }
   // The answer, for those who want it
   function best() { const c = fail?.card; if (!c) return; const m = R.fromUci(c.p, c.best); if (!fail.seen) { fail.seen = true; note({help: true}); } board.set(c.p); board.show({last: c.prev ? [c.prev.from, c.prev.to] : null, arrows: [{from: m.from, to: m.to, colour: '#81b64ccc'}]}); b.say([h('div', {class: 'line'}, mark('best'), h('b', {}, moveText(R.san(c.p, m), white()), ' was the move')), text(Study.merit(c, c.best, {...c.lines[0], pv: c.line}))], 'smile'); }
-  const fresh = () => { delete args.id; delete args.moves; x = null; open(); };
+  const fresh = () => { delete args.over; delete args.id; delete args.moves; x = null; open(); };
   function skip() { if (mode !== 'mine') return; if (x.tries && !x.over) note({done: Date.now()}); Engine.drop(GROUP); fresh(); }
   // ---- Claudefish's move ----
   // Not the answer it gave here in an earlier try, as long as there is another one that is about as good. x.foes: what it has played, by position
@@ -138,18 +151,18 @@ screens.randomplay = (root, args = {}) => {
   async function reply() {
     const my = turn, p = now(), t0 = performance.now(); mode = 'foe'; board.mine = ''; facts(); tools(); let u;
     try { u = await answer(p, () => gone || my !== turn); } catch (e) { if (gone || my !== turn || e?.dropped) return; return lostEngine(); } await later(Math.max(0, 650 - (performance.now() - t0))); if (gone || my !== turn) return;
-    const m = add(u); if (!m) return lostEngine(); args.moves = moves.slice(); board.set(now(), {keep: true}); Sound.forMove(p, m, now()); board.voice.textContent = `Claudefish: ${UI.spoken(sans.at(-1))}`; const end = R.ending(now(), keys); if (!end) return yours(); paint(); lose(end === 'checkmate' ? {cls: 'blunder', title: 'Checkmate', words: 'Claudefish has won this one. Try it again!'} : {cls: 'miss', title: 'Only a Draw', words: 'The game ends in a draw here. You need a win.'});
+    const m = add(u); if (!m) return lostEngine(); args.moves = moves.slice(); board.set(now(), {keep: true}); Sound.forMove(p, m, now()); board.voice.textContent = `Claudefish: ${UI.spoken(sans.at(-1))}`; const end = R.ending(now(), keys); if (!end) return yours(); paint(); lose(end === 'checkmate' ? {cls: 'blunder', end: 'checkmate', title: 'Checkmate', words: 'Claudefish has won this one. Try it again!'} : {cls: 'miss', end: 'draw', title: 'Only a Draw', words: 'The game ends in a draw here. You need a win.'});
   }
   async function giveHint() {
     if (mode !== 'mine') return; if (hint) { hint.full = true; return light(); } const my = turn; try { const r = await look(now()); if (gone || my !== turn || mode !== 'mine') return; hint = R.fromUci(now(), r.lines[0].pv[0]); note({help: true}); light(); } catch { toast('No hint right now.'); }
   }
   const light = () => { paint({glow: {[hint.from]: PIN}, arrows: hint.full ? [{from: hint.from, to: hint.to, colour: '#4a9df0d9'}] : []}); b.say([h('div', {class: 'line'}, h('span', {class: 'lamp'}, icon('hint')), h('b', {}, hint.full ? moveText(R.san(now(), hint), white()) : 'Hint')), h('p', {}, hint.full ? 'This is the best move.' : 'This piece should move. Tap Hint again to see where.')]); };
   function won(title) {
-    turn++; mode = 'won'; showTime(); board.mine = ''; const n = (x.tries || 0) + 1; note({tries: n, win: Date.now(), done: Date.now()}); Store.active('random'); args.moves = []; delete args.id; Sound.play('good'); paint(); const m = Math.ceil(moves.length / 2);
+    turn++; mode = 'won'; args.over = keepTry(x, moves, level, true, R.ending(now(), keys) === 'checkmate' ? 'checkmate' : 'resign'); showTime(); board.mine = ''; const n = (x.tries || 0) + 1; note({tries: n, win: Date.now(), done: Date.now()}); Store.active('random'); args.moves = []; delete args.id; Sound.play('good'); paint(); const m = Math.ceil(moves.length / 2);
     b.say([h('div', {class: 'line'}, mark('great'), h('b', {}, title)), h('p', {}, `You won ${n === 1 ? 'at the first try' : `at try ${n}`}, ${count(m, 'move')} without a mistake.${n > 3 ? ' You didn’t give up!' : ''}`)], 'open'); facts(); tools();
   }
   function more() {
-    sheet('Random Position', shut => { const to = f => () => { shut(); f(); }; return h('div', {class: 'stack'}, h('button', {class: 'plain', onclick: to(() => board.turn(!board.flip))}, icon('flip'), 'Flip Board'), x?.game && Store.games.has(x.game) && h('button', {class: 'plain', onclick: to(() => go('report', {id: x.game}))}, icon('best'), 'Review the Whole Game'), h('button', {class: 'plain', onclick: to(help)}, icon('ask'), 'How It Works'), UI.HOST && h('button', {class: 'plain', onclick: to(UI.exitSite)}, icon('back'), `Exit to ${UI.HOST.name || 'the Site'}`)); });
+    sheet('Random Position', shut => { const to = f => () => { shut(); f(); }; return h('div', {class: 'stack'}, h('button', {class: 'plain', onclick: to(() => board.turn(!board.flip))}, icon('flip'), 'Flip Board'), ['lost', 'won'].includes(mode) && moves.length > 0 && h('button', {class: 'plain', onclick: to(analyse)}, icon('lens'), 'Analysis Board'), x?.game && Store.games.has(x.game) && h('button', {class: 'plain', onclick: to(() => go('report', {id: x.game}))}, icon('best'), 'Review the Original Game'), h('button', {class: 'plain', onclick: to(help)}, icon('ask'), 'How It Works'), UI.HOST && h('button', {class: 'plain', onclick: to(UI.exitSite)}, icon('back'), `Exit to ${UI.HOST.name || 'the Site'}`)); });
   }
   board.turn(false); board.set(R.fromFen(R.START), {animate: false}); open(); return () => { gone = true; turn++; clearInterval(beat); Engine.drop(GROUP); Engine.drop('quiz'); b.end(); };
 };
