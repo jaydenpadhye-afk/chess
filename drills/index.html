@@ -607,7 +607,7 @@ html.flat .mlist button,html.flat .mv,html.flat .line span,html.flat .evalline,h
   </section>
   <section class="panel" id="panel" aria-live="polite"></section>
 </main>
-<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 63</div><div id="ver" title="chess.fun version">v63</div>
+<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 64</div><div id="ver" title="chess.fun version">v64</div>
 <div id="ghost"></div>
 <script>
 function makeEngine(){
@@ -1438,7 +1438,8 @@ function renderHome() {
   const fy = CC ? ccNotes().filter(n => n.b).slice(0, 2) : [];
   panel.innerHTML = ccRow() + (fy.length ? '<div class="card" style="display:grid;gap:0"><h3 style="margin-bottom:4px">For you, from your chess.com games</h3>' + fy.map(n => '<div class="note"><p>' + n.t + '</p><button class="btn" data-na="' + n.a + '">' + n.b + '</button></div>').join('') + '</div>' : '') + '<div class="hud"><div><b>' + SK.r + '</b><span>Skill rating</span></div><div><b>' + PS.r + '</b><span>Puzzle rating</span></div><div><b>' + PS.streak + '</b><span>Puzzle streak</span></div></div>' +
     '<div class="sec"><h3>Train</h3><div class="menu">' +
-    mc('rand', '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.500" cy="8.500" r="1"/><circle cx="15.500" cy="8.500" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="8.500" cy="15.500" r="1"/><circle cx="15.500" cy="15.500" r="1"/>', 'Random Position', 'From your own games. 20 seconds a move, win without a mistake', true) +
+    mc('rand', '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.500" cy="8.500" r="1"/><circle cx="15.500" cy="8.500" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="8.500" cy="15.500" r="1"/><circle cx="15.500" cy="15.500" r="1"/>', 'Random Position', 'From your own games. 20 seconds a move. What you fail comes back', true) +
+    mc('tplan', '<path d="M9 5h11M9 12h11M9 19h11"/><path d="M3.500 5l1.200 1.200L6.800 4M3.500 12l1.200 1.200L6.800 11M3.500 19l1.200 1.200L6.800 18"/>', 'Training Plan', 'One week, made from your last 100 games').replace('mcard', 'mcard wide') +
     mc('puzb', '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>', 'Puzzles', 'Rush best ' + PS.rushBest) +
     mc('bookb', '<path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14"/>', 'Openings', mast + ' lines mastered') +
     mc('extra', '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>', 'Endgames and settings', 'Drills, endgame trainer, board style, backup').replace('mcard', 'mcard wide') + '</div></div>' +
@@ -1451,6 +1452,7 @@ function renderHome() {
   if ($('ccrow')) $('ccrow').onclick = () => ccHome();
   panel.querySelectorAll('[data-na]').forEach(b => b.onclick = () => { const a = b.dataset.na; if (a === 'open') { BK = null; pickOpenings(); } else if (a === 'puz') puzzleHome(); else if (a === 'end') extraHome(); else startDrill(); });
   $('bookb').onclick = () => { BK = null; pickOpenings(); };
+  $('tplan').onclick = () => location.assign('../claudefish/#plan');
   $('rand').onclick = () => location.assign('../claudefish/#randomplay');
   $('puzb').onclick = () => puzzleHome();
   $('extra').onclick = () => extraHome();

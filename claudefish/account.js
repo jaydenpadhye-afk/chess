@@ -56,7 +56,7 @@ function sync({older = false} = {}) {
   })().catch(e => { note = told(e); throw e; }).finally(() => { busy = null; Store.changed(); });
 }
 function leave() { const b = cc()?.before || {}; Store.saveProfile({cc: null, ccOff: true, name: b.name || 'You', photo: b.photo || '', avatar: b.avatar || '', rating: b.rating || 1000, ratings: b.ratings || {}}); Store.changed(); }
-async function start() { try { await begin(); } finally { starting = false; } }
+async function start() { try { await begin(); } finally { starting = false; Store.changed(); } }
 async function begin() {
   try { await ready(); } catch { return; } if (!cc() && !Store.profile.ccOff && fromSite()) { if (await connect(fromSite())) return; } if (cc() && Date.now() - (cc().at || 0) > REST) await sync().catch(() => {});
 }

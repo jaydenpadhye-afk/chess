@@ -432,5 +432,10 @@ async function met(rev, me) {
   else { text.push(`They left the line with ${no(at)}. The line goes on with ${C.FOE}${t.sans[n]}.`); if (at + 1 < rev.moves.length && !bad(at + 1)) text.push(`Your answer ${rev.sans[at + 1]} was good.`); }
   return {key: l.key, name: !whole && ways.length > 1 ? l.of.name : title(l), at, text: text.filter(Boolean).join(' '), done: !!rowOf(l).done};
 }
-globalThis.Openings = {summary, load, ready: () => load().then(survey), met, row, through: p => all ? through(p).map(([l]) => ({key: l.key, name: title(l)})) : []}; load().catch(() => {});
+// The line that fits a player's games best (their moves as text): where most of them go furthest; what is learned already comes last
+function fits(games, me) {
+  if (!all) return null; const votes = new Map(); for (const g of games) { let p = R.fromFen(R.START), last = []; g.split(' ').slice(0, 24).forEach((u, i) => { p = R.play(p, R.fromUci(p, u)); const l = through(p).filter(([l]) => l.of.side === me && i + 1 >= Math.min(l.of.ply, track(l).ms.length)); if (l.length) last = l.map(([l]) => [l, i + 1]); }); for (const [l, n] of last) votes.set(l, (votes.get(l) || 0) + n); }
+  const l = [...votes].sort(([a, x], [b, y]) => !!rowOf(a).done - !!rowOf(b).done || y - x || a.rank - b.rank)[0]?.[0]; return l ? {key: l.key, name: title(l)} : null;
+}
+globalThis.Openings = {summary, fits, load, ready: () => load().then(survey), met, row, through: p => all ? through(p).map(([l]) => ({key: l.key, name: title(l)})) : []}; load().catch(() => {});
 })();
