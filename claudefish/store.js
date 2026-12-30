@@ -102,6 +102,8 @@ const Store = {
   sorted() { return [...this.games.values()].sort((a, b) => b.at < a.at ? -1 : 1); },
   saveGame(g) { if (this.gone.has(g.id)) return; if (atSite() && !this.asked) { this.asked = true; try { navigator.storage?.persist?.().catch(() => {}); } catch { /* an old browser */ } }  // asks the browser not to clear this site's data when room gets short
     g.saved = Date.now(); this.games.set(g.id, g); this.dirty.add('game ' + g.id); this.keep(); this.push('game', g.id); this.changed(); },
+  // Many at once, from the player's account elsewhere
+  saveGames(list) { const l = list.filter(g => !this.gone.has(g.id)), at = Date.now(); if (!l.length) return; for (const g of l) { g.saved = at; this.games.set(g.id, g); this.dirty.add('game ' + g.id); } this.keep(); for (const g of l) this.push('game', g.id); this.changed(); },
   dropGame(id) { this.gone.set(id, Date.now()); this.games.delete(id); this.keep(); this.push('game', id); this.changed(); },
   saveProfile(change = {}) { const p = Object.assign(this.profile, change), at = Date.now(); p.t ||= {}; for (const k of new Set([...fields(p), ...fields(this.seen)])) if (JSON.stringify(value(p, k)) !== JSON.stringify(value(this.seen, k))) p.t[k] = at; this.seen = plain(p); write('.profile', p); this.push('profile'); },
   // A small document: change what part(k) returns, then savePart(k)
