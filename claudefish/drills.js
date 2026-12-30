@@ -10,10 +10,13 @@ const load = () => loading ||= fetch('positions.json').then(r => { if (!r.ok) th
 const kindOf = theme => THEMES[theme] ? theme : GROUP[theme];
 const boxes = () => { const d = Store.part('drills'); return d.box && typeof d.box === 'object' ? d.box : d.box = {}; };
 const sound = r => { if (!checked.has(r)) { const p = typeof r.fen === 'string' && R.fromFen(r.fen); checked.set(r, !!p && !!R.fromUci(p, r.best || '') && r.best !== r.played); } return checked.get(r); };
+const ofGame = g => g.data && g.me ? (g.drills || []).map(d => ({key: `${g.id}:${d.ply}`, kind: 'game', theme: d.group || GROUP[d.theme] || 'tactic', row: d, day: g.at, g, ply: d.ply})) : [];
 function items() {
   const box = boxes(), from = (list, kind) => list.filter(sound).map(r => ({key: r.id, kind, theme: THEMES[r.theme] ? r.theme : 'tactic', row: box[r.id], day: r.date || '', pos: r}));
-  return [...from([...Store.positions.values()], 'own'), ...Store.sorted().flatMap(g => g.data && g.me ? (g.drills || []).map(d => ({key: `${g.id}:${d.ply}`, kind: 'game', theme: d.group || GROUP[d.theme] || 'tactic', row: d, day: g.at, g, ply: d.ply})) : []), ...from(common, 'common')];
+  return [...from([...Store.positions.values()], 'own'), ...Store.sorted().flatMap(ofGame), ...from(common, 'common')];
 }
+// With the tries of random positions, too: they are practiced from their own review only
+const every = () => [...items(), ...Store.sorted(true).filter(g => g.random).flatMap(ofGame)];
 const fresh = x => !x.row || (!x.row.at && !x.row.box), waits = x => !fresh(x) && (x.row.due || 0) <= Date.now(), mine = x => x.kind !== 'common', today = t => UI.dayOf(t) === UI.dayOf();
 const STATES = {new: ['New', '#6f6c68'], missed: ['Missed', '#ff7466'], learning: ['Learning', '#f0b429'], mastered: ['Mastered', '#81b64c']}, stateOf = x => fresh(x) ? 'new' : boxOf(x.row) >= MASTER ? 'mastered' : boxOf(x.row) ? 'learning' : 'missed';
 // due: what waits today, which is everything that comes back and up to ten new mistakes of one's own. Works at once, also before positions.json is there.
@@ -27,7 +30,7 @@ function mix(list) { const rest = list.slice(), out = []; while (rest.length) { 
 const shuffled = l => { const v = k => { let n = 7; for (const c of k) n = (n * 31 + c.charCodeAt(0)) % 9973; return n; }; return l.slice().sort((a, b) => v(a.key) - v(b.key)); };
 // The next session: own mistakes that come back, new ones of one's own (the latest first), then the same with the positions for everybody, at last what is not due yet. theme: one of THEMES, or one of Coach.THEME (then exactly these mistakes come first)
 function choose({ids, theme, only}) {
-  const all = items(); if (ids) return ids.map(k => all.find(x => x.key === k)).filter(Boolean); if (only) return all.filter(x => x.g?.id === only).sort((a, b) => a.ply - b.ply);
+  const all = items(); if (ids) return ids.map(k => every().find(x => x.key === k)).filter(Boolean); if (only) return every().filter(x => x.g?.id === only).sort((a, b) => a.ply - b.ply);
   const kind = kindOf(theme), same = x => !!x.g && x.row.theme === theme, l = theme ? all.filter(x => x.theme === kind || same(x)) : all, soon = (a, b) => (a.row.due || 0) - (b.row.due || 0), newest = (a, b) => b.day < a.day ? -1 : b.day > a.day ? 1 : 0, own = l.filter(mine), other = l.filter(x => !mine(x)), rest = x => !fresh(x) && !waits(x);
   const list = [mix(own.filter(waits).sort(soon)), mix(own.filter(fresh).sort(newest)), mix(other.filter(waits).sort(soon)), mix(shuffled(other.filter(fresh))), own.filter(rest).sort(soon), other.filter(rest).sort(soon)].flat();
   return (theme && kind !== theme ? list.sort((a, b) => same(b) - same(a)) : list).slice(0, SESSION);
@@ -53,7 +56,7 @@ screens.drill = (root, args = {}) => {
   const analyze = () => leave('analysis', {start: R.toFen(card.p), flip: board.flip});
   function next() { task?.stop(); task = null; run.k++; run.open = null; run.safe = false; show(); }
   function skip() { const e = at(); if (!e.skipped && run.k < run.list.length - 1) { run.list.splice(run.k, 1); run.list.push({...e, skipped: true}); task?.stop(); task = null; run.safe = false; return show(); } e.how = 'skip'; next(); }
-  const cached = key => { if (!cards.has(key)) { const it = items().find(i => i.key === key); cards.set(key, it ? cardOf(it).then(c => c && {x: it, card: c}).catch(e => { console.warn(e); return null; }) : Promise.resolve(null)); } return cards.get(key); };
+  const cached = key => { if (!cards.has(key)) { const it = every().find(i => i.key === key); cards.set(key, it ? cardOf(it).then(c => c && {x: it, card: c}).catch(e => { console.warn(e); return null; }) : Promise.resolve(null)); } return cards.get(key); };
   async function show() {
     const turn = ++moves; guard = null; clock(); if (run.k >= run.list.length) return finish(); const e = at(), got = await cached(e.key); if (gone || turn !== moves) return; if (!got) { run.list.splice(run.k, 1); return show(); }
     ({x, card} = got); board.mine = ''; board.turn(!card.white); board.coords(Store.get('coords')); t0 = Date.now(); const first = !run.open && card.was && !run.safe; if (first) { board.set(card.was, {animate: false}).show({}); b.say([lead(), h('p', {}, '…')]); b.tools(b.tool('hint', 'Hint', null, false), b.tool('best', 'Solution', null, false), big('Skip', skip, 'plain')); facts(); await later(420); if (gone || turn !== moves) return; if (card.prev.piece || R.legal(card.was).some(m => m.from === card.prev.from && m.to === card.prev.to)) Sound.play('move'); }
