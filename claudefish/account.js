@@ -1,6 +1,6 @@
 // The player's chess.com account: name, picture, ratings and games come from there. Only public pages are read (api.chess.com), so there is no password, and nothing is ever changed there.
 (() => {
-const R = globalThis.Rules, {h, icon, pic, header, go, sheet, toast, screens, page, section, count, entry, myFace, dayOf, classOf} = globalThis.UI;
+const R = globalThis.Rules, {h, pic, go, sheet, toast, toggle, screens, page, section, count, myFace, classOf} = globalThis.UI;
 const API = 'https://api.chess.com/pub/player/', MOST = 100, SPEEDS = ['rapid', 'blitz', 'bullet'], REST = 10 * 60000, SITE = 'mistakeDrills.cc';  // SITE: where chess.fun, which this app is a part of, keeps the account
 const cc = () => { const c = Store.profile.cc; return c && typeof c.user === 'string' ? c : null; }, later = ms => new Promise(ok => setTimeout(ok, ms));
 let busy = null, note = '';
@@ -61,6 +61,7 @@ async function start() {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && cc() && cc().at && Date.now() - cc().at > REST) sync().catch(() => {}); });
 // ---- The page ----
+const review = () => { const s = Auto.state(); return h('div', {class: 'cc-auto'}, toggle('Review My Games by Itself', !s.on ? 'Your mistakes are found only in games you review.' : !s.left ? `Your ${count(s.total, 'newest game')} ${s.total === 1 ? 'is' : 'are'} reviewed.` : `${s.done} of ${s.total} done. It goes on while the app is open.`, s.on, v => Auto.set(v))); };
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return !t ? 'not yet' : m < 1 ? 'just now' : m < 60 ? `${count(m, 'minute')} ago` : m < 1440 ? `${count(Math.round(m / 60), 'hour')} ago` : UI.when(new Date(t).toISOString()); };
 screens.account = root => {
   const body = page(root, {tab: 'more', title: 'Chess.com Account', back: true}); let gone = false, bad = '', wait = false, typed = '';
@@ -75,7 +76,7 @@ screens.account = root => {
     const mine = Store.sorted().filter(g => g.cc), r = Store.profile.ratings || {};
     body.replaceChildren(...[h('div', {class: 'cc-card'}, h('img', {src: myFace(), alt: ''}), h('div', {class: 'mid'}, h('b', {}, c.user), h('small', {}, busy ? 'Getting your games…' : `Updated ${ago(c.at)}`))), note && !busy && h('p', {class: 'note bad', role: 'status'}, note), UI.ratingTiles(),
       h('div', {class: 'pair', style: 'margin-top:14px'}, h('button', {class: 'plain', disabled: !!busy, onclick: () => update(true)}, 'Older Games'), h('button', {class: 'go', style: 'font-size:17px', disabled: !!busy, onclick: () => update()}, busy ? 'Updating…' : 'Update Now')),
-      mine.length > 0 && h('button', {class: 'plain wide-button', style: 'margin-top:12px', onclick: () => go('random')}, pic('dice'), 'Play a Random Position from Them'), section('Your Games', {count: mine.length, link: mine.length > 8 ? ['View All', () => go('games')] : undefined}), mine.length ? h('div', {class: 'history'}, mine.slice(0, 8).map(UI.gameRow)) : h('p', {class: 'note'}, busy ? 'One moment…' : 'No games here yet.'),
+      mine.length > 0 && h('button', {class: 'plain wide-button', style: 'margin-top:12px', onclick: () => go('random')}, pic('dice'), 'Play a Random Position from Them'), mine.length > 0 && globalThis.Auto && review(), section('Your Games', {count: mine.length, link: mine.length > 8 ? ['View All', () => go('games')] : undefined}), mine.length ? h('div', {class: 'history'}, mine.slice(0, 8).map(UI.gameRow)) : h('p', {class: 'note'}, busy ? 'One moment…' : 'No games here yet.'),
       h('button', {class: 'plain wide-button', style: 'margin-top:18px', onclick: () => sheet('Disconnect the Account?', shut => h('div', {class: 'stack'}, h('p', {class: 'note'}, 'Your games stay here. Your name, picture and ratings go back to what they were.'), h('div', {class: 'pair'}, h('button', {class: 'plain', onclick: shut}, 'Keep It'), h('button', {class: 'go', onclick: () => { shut(); typed = ''; leave(); draw(true); }}, 'Disconnect'))))}, 'Disconnect')].filter(Boolean));
   }
   draw(true); const on = () => { if (!gone) draw(); }; Store.watchers.add(on); return () => { gone = true; Store.watchers.delete(on); };
