@@ -24,6 +24,18 @@ async function face(url, first) { const c = cc(), p = Store.profile; if (!c || !
 // chess.fun itself knows the account, too: connected once, it is connected in both
 function site(user, avatar) { if (!globalThis.CLAUDEFISH_SITE) return; try { if (!localStorage.getItem(SITE)) localStorage.setItem(SITE, JSON.stringify({user, avatar: avatar || '', r: {}, at: 0})); } catch { /* no room */ } }
 const fromSite = () => { if (!globalThis.CLAUDEFISH_SITE) return ''; try { const u = JSON.parse(localStorage.getItem(SITE) || 'null')?.user; return good(clean(u)) ? u : ''; } catch { return ''; } };
+// The games played on chess.fun itself. The site notes them down when they end (localStorage: mistakeDrills.games), and here they join the others. "at": when the game ended, "foe": who it was against
+function fromFun() {
+  if (!globalThis.CLAUDEFISH_SITE) return 0; let l = []; for (const k of ['mistakeDrills.sent', 'mistakeDrills.games']) try { const x = JSON.parse(localStorage.getItem(k) || '[]'); if (Array.isArray(x)) l.push(...x); } catch { /* not readable */ }
+  const fresh = [], all = new Set([...Store.games.values()].map(g => g.moves)); for (const x of l) try {
+    if (typeof x?.san !== 'string' || x.san.length > 9000) continue; const day = Date.parse(x.at || x.date + 'T12:00:00Z') || 0; if (!day) continue; let sum = 7; for (const c of x.san + x.me) sum = (sum * 31 + c.charCodeAt(0)) >>> 0;
+    const link = /^https:\/\/(?:www\.)?chess\.com\/[\w/-]*?(\d+)$/.exec(x.url || ''), id = link ? (/daily/.test(x.url) ? 'cd' : 'cl') + link[1] : 'fs' + (x.at ? day.toString(36) : sum.toString(36)); if (Store.gone.has(id)) continue; const old = Store.games.get(id); if (old && (link || old.san === sum)) continue;
+    const g = R.readPgn(x.san); if (g.moves.length < 2) continue; const moves = g.moves.join(' '); if (!x.at && all.has(moves)) continue; const me = x.me === 'w' || x.me === 'b' ? x.me : '', t = /^(?:vs )?(.*?)(?: \((?:level )?(\d{2,4})\))?$/.exec(x.title || ''), foe = x.foe || (/^(bot|coach)-\d+$/.test(x.opp || '') ? x.opp[0] === 'b' ? 'Bot' : 'Coach' : t?.[1]) || 'Opponent';
+    const side = c => me === c ? {name: Store.profile.name || 'You', me: true} : me ? {name: String(foe).slice(0, 40), rating: +t?.[2] || undefined} : {name: String(x.names?.[c === 'w' ? 0 : 1] || (c === 'w' ? 'White' : 'Black')).slice(0, 40)};
+    fresh.push({id, v: 1, at: new Date(day).toISOString(), w: side('w'), b: side('b'), me, moves, san: sum, time: +x.tc ? `${+x.tc}+0` : undefined, result: ['1-0', '0-1', '1/2-1/2'].includes(x.result) ? x.result : '*', reason: R.ending(g.moves.reduce((p, u) => R.play(p, R.fromUci(p, u)), R.fromFen(R.START))) || '', ...(link ? {url: x.url} : x.at || /^(bot|coach)-\d+$/.test(x.opp || '') ? {} : {pasted: true})});
+  } catch (e) { console.warn('a game of the site cannot be read', e); }
+  Store.saveGames(fresh); return fresh.length;
+}
 // One game of the public archive as a game of this app
 function record(x, user) {
   const [cut] = R.cutPgn(x.pgn), g = cut && R.readGame(cut); if (!g || g.bad || g.moves.length < 2 || g.start !== R.START && g.start) return null; const me = String(x.white.username).toLowerCase() === user ? 'w' : 'b', r = Tools.recordOf(g, me, x.end_time * 1000);
@@ -58,7 +70,7 @@ function sync({older = false} = {}) {
 function leave() { const b = cc()?.before || {}; Store.saveProfile({cc: null, ccOff: true, name: b.name || 'You', photo: b.photo || '', avatar: b.avatar || '', rating: b.rating || 1000, ratings: b.ratings || {}}); Store.changed(); }
 async function start() { try { await begin(); } finally { starting = false; Store.changed(); } }
 async function begin() {
-  try { await ready(); } catch { return; } if (!cc() && !Store.profile.ccOff && fromSite()) { if (await connect(fromSite())) return; } if (cc() && Date.now() - (cc().at || 0) > REST) await sync().catch(() => {});
+  try { await ready(); } catch { return; } fromFun(); if (!cc() && !Store.profile.ccOff && fromSite()) { if (await connect(fromSite())) return; } if (cc() && Date.now() - (cc().at || 0) > REST) await sync().catch(() => {});
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && cc() && cc().at && Date.now() - cc().at > REST) sync().catch(() => {}); });
 // ---- The page ----
@@ -84,5 +96,8 @@ screens.account = root => {
 };
 // For the home screen: the way to connect, as long as there is no account
 const card = () => cc() ? [] : [h('div', {class: 'match-box'}, h('div', {class: 'match'}, h('div', {class: 'thumb checks'}, h('img', {src: myFace(), alt: ''})), h('div', {class: 'mid'}, h('b', {}, 'Make This App Yours'), h('div', {class: 'line'}, 'Your chess.com games, ratings and picture')), h('button', {class: 'go small', onclick: () => go('account')}, 'Connect')))];
-globalThis.Account = {get on() { return !!cc(); }, get busy() { return !!busy; }, get starting() { return starting; }, get: cc, connect, sync, leave, start, card};
+// For the page with all games: the account in one line
+const line = () => { const c = cc(); return UI.entry(h('img', {src: c ? myFace() : UI.face({}), alt: ''}), c ? c.user : 'Connect Your chess.com Account', () => go('account'), {note: !c ? 'Your games come here by themselves' : busy ? 'Getting your games…' : note || `chess.com, updated ${ago(c.at)}`, end: UI.icon('right')}); };
+addEventListener('pageshow', e => { if (e.persisted) fromFun(); });  // back from the site with the browser's own button
+globalThis.Account = {line, fromFun, get on() { return !!cc(); }, get busy() { return !!busy; }, get starting() { return starting; }, get: cc, connect, sync, leave, start, card};
 })();

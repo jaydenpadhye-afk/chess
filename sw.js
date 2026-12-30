@@ -2,7 +2,7 @@
    Pages: the newest version from the internet whenever it has arrived whole within 2 seconds, otherwise the saved copy (so it still opens offline).
    Everything else (engine files, icons): the saved copy right away, refreshed in the background. */
 importScripts('claudefish/files.js');
-const CACHE = 'chess-offline-v39', FISH = 'claudefish-' + CLAUDEFISH_FILES.version, BIG = 'fishdata', FISHDIR = new URL('claudefish/', self.registration.scope).href;
+const CACHE = 'chess-offline-v40', FISH = 'claudefish-' + CLAUDEFISH_FILES.version, BIG = 'fishdata', FISHDIR = new URL('claudefish/', self.registration.scope).href;
 const FILES = ['./', './index.html', './openings/', './openings/index.html', './drills/', './drills/index.html',
   './drills/stockfish-19-lite-single.js', './drills/stockfish-19-lite-single.wasm', './drills/stockfish-license.txt', './drills/montserrat.woff2',
   './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
@@ -40,8 +40,8 @@ self.addEventListener('fetch', e => {
       const url = FISHDIR + name + '?v=' + big, c = await caches.open(BIG).catch(() => null), hit = await c?.match(url).catch(() => null); if (hit) return hit;
       const res = await fetch(r); if (res.ok && c) { const copy = res.clone(); e.waitUntil(plain(copy).then(x => c.put(url, x)).catch(() => {})); } return res; })());
     if (r.mode !== 'navigate') { if (name && (asked || CLAUDEFISH_FILES.files[name])) e.respondWith(saved().catch(() => null).then(hit => hit || fetch(r))); return; }
-    e.respondWith(saved().catch(() => null).then(hit => hit || fetch(r)).catch(() => new Response('<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Claudefish</title>' +
-      '<body style="margin:0;height:100vh;display:grid;place-items:center;background:#070b11;color:#8ea3b6;font-family:system-ui,sans-serif;text-align:center"><p>Claudefish needs the internet to open.<br><br><a style="color:#38c8f5" href="' + new URL('drills/', self.registration.scope).pathname + '">Back to chess.fun</a></p>',
+    e.respondWith(saved().catch(() => null).then(hit => hit || fetch(r)).catch(() => new Response('<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>chess.fun</title>' +
+      '<body style="margin:0;height:100vh;display:grid;place-items:center;background:#070b11;color:#8ea3b6;font-family:system-ui,sans-serif;text-align:center"><p>This page needs the internet to open.<br><br><a style="color:#38c8f5" href="' + new URL('drills/', self.registration.scope).pathname + '">Back to chess.fun</a></p>',
       { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } })));
     return;
   }

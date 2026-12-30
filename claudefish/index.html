@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#22201e">
 <link rel="icon" href="favicon.ico">
 <meta charset="utf-8">
-<title>Claudefish chess</title>
+<title>chess.fun</title>
 <meta name="claude:search" content="Play chess against Claudefish and its bots at any strength, from beginner to full power, then go through the game move by move with a coach: accuracy, best and missed moves, key lessons. Rated puzzles, Puzzle Sprint and a daily puzzle, practice of your own mistakes, 193 opening lines, endgames, coordinates, bots to build yourself, bot against bot, and games to paste in or scan.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
@@ -15,7 +15,7 @@ globalThis.lost = new Set(); addEventListener('error', e => { const x = e.target
 </script>
 <link rel="stylesheet" id="font" media="print" href="font.css?v=f301b7c8dc">
 <link rel="stylesheet" href="style.css?v=5036145bcc">
-<link rel="stylesheet" href="pages.css?v=90ec48ccc2">
+<link rel="stylesheet" href="pages.css?v=1e9a220550">
 <link rel="stylesheet" href="puzzles.css?v=33966711a6">
 <link rel="stylesheet" href="drills.css?v=87b9f05a19">
 <link rel="stylesheet" href="openings.css?v=e1f8082ad4">
@@ -24,22 +24,22 @@ globalThis.lost = new Set(); addEventListener('error', e => { const x = e.target
 <link rel="stylesheet" href="tools.css?v=a71c748811">
 </head>
 <body>
-<div id="app"><div class="booting"><p>Loading Claudefish…</p><i class="bootbar"></i></div></div>
-<noscript>Claudefish needs JavaScript.</noscript>
+<div id="app"><div class="booting"><p>Loading…</p><i class="bootbar"></i></div></div>
+<noscript>This page needs JavaScript.</noscript>
 <script src="rules.js?v=d1383562f7"></script>
 <script src="pieces.js?v=e89cde11f4"></script>
 <script src="store.js?v=46754edb98"></script>
 <script src="art.js?v=9e0b84c566"></script>
-<script src="icons.js?v=f6d24d6707"></script>
+<script src="icons.js?v=c16c8058e7"></script>
 <script src="version.js?v=6f573cd22d"></script>
 <script src="engine.js?v=5a80c29fbf"></script>
 <script src="review.js?v=c6c7f15b46"></script>
 <script src="coach.js?v=3a9e4b9475"></script>
 <script src="board.js?v=2e22fd3a52"></script>
-<script src="app.js?v=0ecc1b43ce"></script>
-<script src="home.js?v=edc8eb28c8"></script>
-<script src="play.js?v=22f653d15a"></script>
-<script src="study.js?v=290706a74c"></script>
+<script src="app.js?v=68bbe75f57"></script>
+<script src="home.js?v=a678b6d4f2"></script>
+<script src="play.js?v=284a928ed3"></script>
+<script src="study.js?v=0af20720de"></script>
 <script src="puzzles.js?v=e306dd5822"></script>
 <script src="drills.js?v=f3feaced73"></script>
 <script src="openings.js?v=824db3e27c"></script>
@@ -48,11 +48,11 @@ globalThis.lost = new Set(); addEventListener('error', e => { const x = e.target
 <script src="bots.js?v=6eafcc5b13"></script>
 <script src="watch.js?v=08226aa254"></script>
 <script src="tools.js?v=5302fcb2ff"></script>
-<script src="account.js?v=e30114c4e5"></script>
+<script src="account.js?v=5e2980b139"></script>
 <script src="auto.js?v=95ea327c11"></script>
 <script src="random.js?v=cc0a28083f"></script>
 <script src="plan.js?v=d89bd335cf"></script>
-<script src="start.js?v=c7181bf373"></script>
+<script src="start.js?v=de93709fcb"></script>
 <script>
 (() => {
   const lost = globalThis.lost, all = [...document.querySelectorAll('script[src]')].map(s => s.getAttribute('src')), runs = () => !!document.querySelector('#app .screen'); let tries = 0;
