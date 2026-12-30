@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>chess.fun</title><link rel="manifest" href="../manifest.webmanifest"><link rel="apple-touch-icon" href="../icon-180.png"><meta name="theme-color" content="#22201e"><script>document.documentElement.classList.add("flat")</script><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="claude:search" content="A chess training app that drills positions taken from the player's own games where they made a mistake. The player gets three tries alone, then three hints, then the answer; a built-in Stockfish engine checks every move and shows the opponent's reply. Includes an analysis board with an evaluation bar, spaced repetition and stats by theme. Dark, sleek look with a green board.">
 <style>
@@ -562,17 +562,28 @@ html.flat .dot{background:#0000002b;box-shadow:none}
 html.flat .tabs button::after{display:none}
 html.flat .tabs button{color:#b5b3b0;font-weight:700}html.flat .tabs button.on{color:#fff}html.flat .tabs button.on svg{color:var(--green)}
 
+button{touch-action:manipulation}
+/* the cover: until the page is ready, and while another part of the site opens */
+#boot{position:fixed;inset:0;z-index:200;display:grid;place-content:center;justify-items:center;gap:18px;background:#2b2926;color:#f3f2f0;font-weight:700;text-align:center;padding:24px}
+#boot[hidden]{display:none}#boot p{margin:0;font-size:17px}#boot small{display:block;margin-top:6px;color:#a8a6a1;font-weight:500;font-size:14px;max-width:280px}
+#boot i{width:180px;height:6px;border-radius:3px;background:#ffffff1c;overflow:hidden;position:relative}#boot i::after{content:"";position:absolute;inset:0 60% 0 0;border-radius:3px;background:#81b64c;animation:bootgo 1.1s ease-in-out infinite alternate}@keyframes bootgo{to{transform:translateX(150%)}}
+#boot button{background:#81b64c;color:#fff;font-weight:800;border-radius:10px;padding:12px 24px;min-height:46px}#boot button[hidden]{display:none}
+
 /* phones and tablets: the name in the middle of the top bar, the tabs at the bottom */
 @media(max-width:879px){
   html.flat .top .in{padding:8px 12px;justify-content:center;position:relative;min-height:48px}
   html.flat .eng{position:absolute;right:12px;top:50%;transform:translateY(-50%);margin:0;padding:0;font-size:11px}
-  html.flat .tabs{position:fixed;left:0;right:0;bottom:0;width:auto;margin:0;padding:6px 2px calc(6px + env(safe-area-inset-bottom));background:#22211f;border-top:1px solid #3a3734;z-index:30;overflow:hidden;gap:0}
+  html.flat .tabs{position:relative;flex:none;width:auto;margin:0;padding:6px 2px calc(6px + env(safe-area-inset-bottom));background:#22211f;border-top:1px solid #3a3734;z-index:30;overflow:hidden;gap:0}
   html.flat .tabs button{flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:3px 0;font-size:11.5px;letter-spacing:0;min-height:48px}
-  html.flat body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
+  /* The page itself never scrolls on a phone, only the part between the name and the tabs does. (Before version 66 the tabs were laid over a scrolling page; an iPhone could leave them floating in the middle, with every tap landing beside its button.) */
+  html.flat,html.flat body{height:100%;overflow:hidden;overscroll-behavior:none}
+  html.flat body{position:fixed;inset:0;display:flex;flex-direction:column}
+  html.flat .top{flex:none;padding-top:env(safe-area-inset-top)}
+  html.flat #scroll{flex:1 1 0;min-height:0;overflow-x:clip;overflow-y:auto;overscroll-behavior:contain;padding:0 env(safe-area-inset-right) 12px env(safe-area-inset-left)}
   html.flat main{padding:8px 10px}html.flat #boardsec{margin:0 -10px}html.flat #boardsec .under{padding:0 10px}html.flat #boardsec .evalbar{width:calc(100% - 20px);margin:0 10px}html.flat .boardbox{border-radius:0}
   html.flat .rname,html.flat .wname{padding-left:10px;padding-right:10px}
   html.flat body.athome #boardsec{display:none!important}
-  html.flat #toast{bottom:calc(84px + env(safe-area-inset-bottom))}html.flat .pstart{bottom:calc(76px + env(safe-area-inset-bottom))}html.flat .ptraybox{top:58px}
+  html.flat #toast{bottom:calc(84px + env(safe-area-inset-bottom))}html.flat .pstart{bottom:10px}html.flat .ptraybox{top:6px}
 }
 @media(max-width:359px){html.flat .tabs button{font-size:10.5px}html.flat .eng span{display:none}}
 /* computers: the tabs in a column on the left */
@@ -593,12 +604,20 @@ html.flat .mlist button,html.flat .mv,html.flat .line span,html.flat .evalline,h
 </style>
 </head>
 <body>
+<div id="boot" role="status"><p id="boott">Loading chess.fun…<small id="boots"></small></p><i></i><button id="bootb" hidden>Try Again</button></div>
+<script>
+// Nothing can be tapped before it works: the cover goes when the page is built and drawn. It comes back while another part of the site opens.
+var Cover=(function(){var $=function(i){return document.getElementById(i)},c=0;function show(t,again){clearTimeout(c);$('boott').firstChild.data=t;$('boots').textContent='';$('bootb').hidden=true;$('boot').hidden=false;c=setTimeout(function(){$('boots').textContent='The internet is slow here. Still trying…';$('bootb').hidden=false;$('bootb').onclick=again},9000)}
+function hide(){clearTimeout(c);$('boot').hidden=true}function leave(url,name){show('Opening '+name+'…',function(){location.assign(url)});location.assign(url)}
+addEventListener('pageshow',function(e){if(e.persisted)hide()});show('Loading chess.fun…',function(){location.reload()});return{show:show,hide:hide,leave:leave}})();
+</script>
 <svg width="0" height="0" style="position:absolute" id="sprite"></svg>
 <div class="top"><div class="in">
   <div class="logo" id="logo"></div><div class="brand">chess<span>.fun</span></div>
   <div class="eng" id="eng"><i></i><span>Starting engine…</span></div>
   <div class="tabs" id="tabs"><button data-t="drill"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Training</button><button data-t="analyze"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16l5 5M7.5 12v1M10.500 8.500V13M13.500 10.500V13"/></svg>Analyze</button><button data-t="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg>Stats</button><button data-t="bots"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.500M15 13v1.500"/><circle cx="12" cy="3.500" r="1"/></svg>Make a Bot</button><button data-t="claudefish" data-href="../claudefish/" role="link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7c4 1 4 9 0 10 2-3 2-7 0-10zM6 12c3-6 11-7 15 0-4 7-12 6-15 0z"/><circle cx="16.500" cy="10.800" r=".8"/></svg>Claudefish</button></div>
 </div></div>
+<div id="scroll">
 <main id="main" class="two">
   <section id="boardsec">
     <div class="bwrap"><div class="evalbar off" id="evalbar"><i></i><b></b><span></span></div>
@@ -607,7 +626,12 @@ html.flat .mlist button,html.flat .mv,html.flat .line span,html.flat .evalline,h
   </section>
   <section class="panel" id="panel" aria-live="polite"></section>
 </main>
-<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 65</div><div id="ver" title="chess.fun version">v65</div>
+<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 66</div><div id="ver" title="chess.fun version">v66</div>
+</div>
+<script>
+// On a phone the tabs stand under the scrolling part, on a computer in the column at the left
+(function(){var m=matchMedia('(max-width:879px)'),t=document.getElementById('tabs'),n=document.querySelector('.top .in'),s=document.getElementById('scroll'),put=function(){m.matches?s.after(t):n.append(t)};put();m.addEventListener?m.addEventListener('change',put):m.addListener(put)})();
+</script>
 <div id="ghost"></div>
 <script>
 function makeEngine(){
@@ -1271,6 +1295,7 @@ function grade(pid, how, repeat) {
 /* ---------- tabs ---------- */
 let tab = 'drill', view = 'home', session = null, size = 10, token = 0;
 const panel = $('panel');
+const scrollTo = (x, y) => { $('scroll').scrollTop = y; window.scrollTo(x, y); };
 function go(t) {
   G.edit = false; const pr = $('promo'); if (pr) pr.remove();
   if (typeof roomLeave === 'function') roomLeave();
@@ -1282,7 +1307,7 @@ function go(t) {
   scrollTo(0, 0);
 }
 function showBoard(on) { $('boardsec').style.display = on ? '' : 'none'; $('main').classList.toggle('two', on); }
-document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => b.dataset.href ? location.assign(b.dataset.href) : go(b.dataset.t));
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => b.dataset.href ? Cover.leave(b.dataset.href, 'Claudefish') : go(b.dataset.t));
 
 
 /* ---------- chess.com account: public games by username, background reviews, personal notes ---------- */
@@ -1452,8 +1477,8 @@ function renderHome() {
   if ($('ccrow')) $('ccrow').onclick = () => ccHome();
   panel.querySelectorAll('[data-na]').forEach(b => b.onclick = () => { const a = b.dataset.na; if (a === 'open') { BK = null; pickOpenings(); } else if (a === 'puz') puzzleHome(); else if (a === 'end') extraHome(); else startDrill(); });
   $('bookb').onclick = () => { BK = null; pickOpenings(); };
-  $('tplan').onclick = () => location.assign('../claudefish/#plan');
-  $('rand').onclick = () => location.assign('../claudefish/#randomplay');
+  $('tplan').onclick = () => Cover.leave('../claudefish/#plan', 'your training plan');
+  $('rand').onclick = () => Cover.leave('../claudefish/#randomplay', 'Random Position');
   $('puzb').onclick = () => puzzleHome();
   $('extra').onclick = () => extraHome();
   $('spect').onclick = () => watchHome('', 'drill');
@@ -4008,7 +4033,8 @@ function fx(k) {           // called for every sound cue, even when sound is off
 fxInit();
 if (new URLSearchParams(location.search).get('t')) window.__bk = () => ({ BK, BDECK, PZ, G, PS }); window.__t = { view: () => view, ED: () => ED, AN: () => AN, editFen: () => editFen(), go, ANEV: () => ANEV, renderAnalyze: () => renderAnalyze(), ccHome, ccNotes, roomHome, roomOpen, RM: () => RM, renderBots, botFromPlayer, botCustom, personaPick, botPair, botMatch, botMake, botList, BM: () => BM, STOCK: () => STOCK, BOTS: () => BOTS, PL: () => PL, analyse: (f, ms, mpv) => Engine.analyse(f, ms, null, { multipv: mpv }), parseFen, shareReview, importGame: (t, m) => importGame(t, m), RV: () => RV, reviewScore, GAMES: () => GAMES, openReview: g => openReview(g), CC: () => CC, MYGAMES: () => MYGAMES, REVIEWS: () => REVIEWS }; window.__wl = () => WL; window.__ocr = { ocrWorker, ocrName, wCrops, wCropV, wWhoParse, wClockSecs, ocrDigits, wLastMover, wSame, wPlausible, wOdd }; window.__sc = { scDetect, scRead, scLearn, scLoad, scVideo, scSquares, get T() { return SCT; } }; window.__an = f => { AN = { start: f, moves: [], flip: false }; go('analyze'); };
 go('drill');
+Promise.race([document.fonts ? document.fonts.ready : 0, new Promise(ok => setTimeout(ok, 1500))]).then(() => requestAnimationFrame(() => requestAnimationFrame(Cover.hide)));
 }
 </script>
-<script>if('serviceWorker' in navigator&&location.protocol==='https:'||location.hostname==='localhost'){var had=!!(navigator.serviceWorker&&navigator.serviceWorker.controller);navigator.serviceWorker&&navigator.serviceWorker.addEventListener('controllerchange',function(){try{if(!had||sessionStorage.getItem('cfUpd'))return;sessionStorage.setItem('cfUpd','1')}catch(e){return}if(document.body.classList.contains('athome'))location.reload()});navigator.serviceWorker&&navigator.serviceWorker.register('../sw.js',{scope:'../',updateViaCache:'none'}).then(function(){return navigator.serviceWorker.ready}).then(function(){var e=document.getElementById('offl');if(e)e.textContent=' · Saved for offline ✓'}).catch(function(){})}</script></body>
+<script>if('serviceWorker' in navigator&&location.protocol==='https:'||location.hostname==='localhost'){navigator.serviceWorker&&navigator.serviceWorker.register('../sw.js',{scope:'../',updateViaCache:'none'}).then(function(){return navigator.serviceWorker.ready}).then(function(){var e=document.getElementById('offl');if(e)e.textContent=' · Saved for offline ✓'}).catch(function(){})}</script></body>
 </html>

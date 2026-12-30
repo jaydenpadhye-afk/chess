@@ -13,52 +13,52 @@
 // Files of the app that did not arrive (a phone in a tunnel); they are fetched again at the end of this page
 globalThis.lost = new Set(); addEventListener('error', e => { const x = e.target, own = x?.getAttribute?.('src') || (x?.tagName === 'LINK' && x.id !== 'font' && x.getAttribute('href')); if (own && ['SCRIPT', 'LINK'].includes(x.tagName)) globalThis.lost.add(own); }, true);
 </script>
-<link rel="stylesheet" id="font" media="print" href="font.css">
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="pages.css">
-<link rel="stylesheet" href="puzzles.css">
-<link rel="stylesheet" href="drills.css">
-<link rel="stylesheet" href="openings.css">
-<link rel="stylesheet" href="learn.css">
-<link rel="stylesheet" href="watch.css">
-<link rel="stylesheet" href="tools.css">
+<link rel="stylesheet" id="font" media="print" href="font.css?v=f301b7c8dc">
+<link rel="stylesheet" href="style.css?v=cfe5c68d00">
+<link rel="stylesheet" href="pages.css?v=90ec48ccc2">
+<link rel="stylesheet" href="puzzles.css?v=33966711a6">
+<link rel="stylesheet" href="drills.css?v=87b9f05a19">
+<link rel="stylesheet" href="openings.css?v=e1f8082ad4">
+<link rel="stylesheet" href="learn.css?v=dd635745c5">
+<link rel="stylesheet" href="watch.css?v=ac7e6be192">
+<link rel="stylesheet" href="tools.css?v=a71c748811">
 </head>
 <body>
-<div id="app"><p class="booting">Loading Claudefish…</p></div>
+<div id="app"><div class="booting"><p>Loading Claudefish…</p><i class="bootbar"></i></div></div>
 <noscript>Claudefish needs JavaScript.</noscript>
-<script src="rules.js"></script>
-<script src="pieces.js"></script>
-<script src="store.js"></script>
-<script src="art.js"></script>
-<script src="icons.js"></script>
-<script src="version.js"></script>
-<script src="engine.js"></script>
-<script src="review.js"></script>
-<script src="coach.js"></script>
-<script src="board.js"></script>
-<script src="app.js"></script>
-<script src="home.js"></script>
-<script src="play.js"></script>
-<script src="study.js"></script>
-<script src="puzzles.js"></script>
-<script src="drills.js"></script>
-<script src="openings.js"></script>
-<script src="tables.js"></script>
-<script src="learn.js"></script>
-<script src="bots.js"></script>
-<script src="watch.js"></script>
-<script src="tools.js"></script>
-<script src="account.js"></script>
-<script src="auto.js"></script>
-<script src="random.js"></script>
-<script src="plan.js"></script>
-<script src="start.js"></script>
+<script src="rules.js?v=d1383562f7"></script>
+<script src="pieces.js?v=e89cde11f4"></script>
+<script src="store.js?v=46754edb98"></script>
+<script src="art.js?v=9e0b84c566"></script>
+<script src="icons.js?v=5fe60fae2e"></script>
+<script src="version.js?v=6f573cd22d"></script>
+<script src="engine.js?v=5a80c29fbf"></script>
+<script src="review.js?v=fada97f928"></script>
+<script src="coach.js?v=3a9e4b9475"></script>
+<script src="board.js?v=4377b055c2"></script>
+<script src="app.js?v=0ecc1b43ce"></script>
+<script src="home.js?v=edc8eb28c8"></script>
+<script src="play.js?v=22f653d15a"></script>
+<script src="study.js?v=f27ebb913a"></script>
+<script src="puzzles.js?v=e306dd5822"></script>
+<script src="drills.js?v=f3feaced73"></script>
+<script src="openings.js?v=824db3e27c"></script>
+<script src="tables.js?v=19da8ca727"></script>
+<script src="learn.js?v=7aacf3547b"></script>
+<script src="bots.js?v=6eafcc5b13"></script>
+<script src="watch.js?v=08226aa254"></script>
+<script src="tools.js?v=5302fcb2ff"></script>
+<script src="account.js?v=e30114c4e5"></script>
+<script src="auto.js?v=95ea327c11"></script>
+<script src="random.js?v=cc0a28083f"></script>
+<script src="plan.js?v=d89bd335cf"></script>
+<script src="start.js?v=c7181bf373"></script>
 <script>
 (() => {
   const lost = globalThis.lost, all = [...document.querySelectorAll('script[src]')].map(s => s.getAttribute('src')), runs = () => !!document.querySelector('#app .screen'); let tries = 0;
   const add = (tag, props) => new Promise(ok => { const e = Object.assign(document.createElement(tag), props); e.onload = e.onerror = ok; document.head.append(e); });
   async function again() {
-    for (const f of [...lost]) if (f.endsWith('.css')) { lost.delete(f); await add('link', {rel: 'stylesheet', href: f}); }
+    for (const f of [...lost]) if (/\.css(\?|$)/.test(f)) { lost.delete(f); await add('link', {rel: 'stylesheet', href: f}); }
     const first = all.findIndex(f => lost.has(f)); if (first >= 0) { const list = runs() ? all.filter(f => lost.has(f)) : all.slice(first); for (const f of list) lost.delete(f); for (const f of list) { await add('script', {src: f}); if (lost.has(f) && !runs()) break; } }
     if (!lost.size) return; if (++tries < 5) return setTimeout(again, 800 * tries); if (runs()) return;
     const b = Object.assign(document.createElement('button'), {className: 'go', type: 'button', textContent: 'Try Again', onclick: () => { tries = 0; b.disabled = true; again(); }}), p = Object.assign(document.createElement('p'), {textContent: 'Claudefish could not load. Please check your connection.'}), box = Object.assign(document.createElement('div'), {className: 'booting'}); box.append(p, b); document.getElementById('app').replaceChildren(box);

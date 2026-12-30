@@ -99,7 +99,10 @@ screens.randomplay = (root, args = {}) => {
   async function open() {
     const my = ++turn, was = args.over && Store.games.get(args.over); if (was?.random) return ended(was); delete args.over; if (args.id && rows()[args.id] && R.fromFen(rows()[args.id].fen)) x = {id: args.id, ...rows()[args.id]};
     else {
-      mode = 'none'; b.say(Engine.ready ? 'I am looking for a good one…' : 'One moment, Claudefish is loading…', 'smile'); b.tools(); const old = returning(); if (old) { args.id = old.id; delete args.moves; x = old; } else { let y = null, bad = ''; try { y = await draw(o.from, () => !gone && my === turn); } catch (e) { if (e?.dropped) return; console.warn(e); bad = 'Claudefish could not load. Please check your connection.'; } if (gone || my !== turn) return;
+      mode = 'none'; b.say(Engine.ready ? 'I am looking for a good one…' : 'One moment, Claudefish is loading…', 'smile'); b.tools();
+      // The position and its clock come only when Claudefish is there. The first time that is a download of 19 MB, so it says how far it is.
+      if (!Engine.ready) { try { await Engine.load(s => { if (!gone && my === turn && s > 0) b.say(s < 1 ? `Claudefish is loading: ${Math.floor(s * 100)}%. After this first time it is saved on this device.` : 'Almost there…', 'smile'); }); } catch (e) { if (gone || my !== turn) return; b.say('Claudefish could not load. Please check your connection.', 'flat'); return b.tools(b.go('Try Again', open)); } if (gone || my !== turn) return; b.say('I am looking for a good one…', 'smile'); }
+       const old = returning(); if (old) { args.id = old.id; delete args.moves; x = old; } else { let y = null, bad = ''; try { y = await draw(o.from, () => !gone && my === turn); } catch (e) { if (e?.dropped) return; console.warn(e); bad = 'Claudefish could not load. Please check your connection.'; } if (gone || my !== turn) return;
       if (!y) { b.say(bad || 'I found no position that you can still win. Play a few more games, or choose engine games.', 'flat'); return tools(); } args.id = 'r' + Date.now().toString(36); delete args.moves; x = {id: args.id, ...put(args.id, y)}; }
     }
     start = R.fromFen(x.fen); if (x.win) x = {...x, tries: 0, slip: '', over: true};  /* won before: this time it is only for fun, and the first result stays */ board.turn(x.me === 'b'); begin(args.moves);
