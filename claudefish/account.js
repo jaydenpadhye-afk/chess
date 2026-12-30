@@ -3,7 +3,7 @@
 const R = globalThis.Rules, {h, pic, go, sheet, toast, toggle, screens, page, section, count, myFace, classOf} = globalThis.UI;
 const API = 'https://api.chess.com/pub/player/', MOST = 100, SPEEDS = ['rapid', 'blitz', 'bullet'], REST = 10 * 60000, SITE = 'mistakeDrills.cc';  // SITE: where chess.fun, which this app is a part of, keeps the account
 const cc = () => { const c = Store.profile.cc; return c && typeof c.user === 'string' ? c : null; }, later = ms => new Promise(ok => setTimeout(ok, ms));
-let busy = null, note = '';
+let busy = null, note = '', starting = true;
 async function get(url) {
   let r; try { r = await fetch(url, {signal: AbortSignal.timeout?.(20000)}); } catch { throw new Error('net'); } if (r.status === 404 || r.status === 410) throw new Error('404'); if (!r.ok) throw new Error('net'); return r.json();
 }
@@ -56,8 +56,9 @@ function sync({older = false} = {}) {
   })().catch(e => { note = told(e); throw e; }).finally(() => { busy = null; Store.changed(); });
 }
 function leave() { const b = cc()?.before || {}; Store.saveProfile({cc: null, ccOff: true, name: b.name || 'You', photo: b.photo || '', avatar: b.avatar || '', rating: b.rating || 1000, ratings: b.ratings || {}}); Store.changed(); }
-async function start() {
-  try { await ready(); } catch { return; } if (!cc() && !Store.profile.ccOff && fromSite()) { if (await connect(fromSite())) return; } if (cc() && Date.now() - (cc().at || 0) > REST) sync().catch(() => {});
+async function start() { try { await begin(); } finally { starting = false; } }
+async function begin() {
+  try { await ready(); } catch { return; } if (!cc() && !Store.profile.ccOff && fromSite()) { if (await connect(fromSite())) return; } if (cc() && Date.now() - (cc().at || 0) > REST) await sync().catch(() => {});
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && cc() && cc().at && Date.now() - cc().at > REST) sync().catch(() => {}); });
 // ---- The page ----
@@ -83,5 +84,5 @@ screens.account = root => {
 };
 // For the home screen: the way to connect, as long as there is no account
 const card = () => cc() ? [] : [h('div', {class: 'match-box'}, h('div', {class: 'match'}, h('div', {class: 'thumb checks'}, h('img', {src: myFace(), alt: ''})), h('div', {class: 'mid'}, h('b', {}, 'Make This App Yours'), h('div', {class: 'line'}, 'Your chess.com games, ratings and picture')), h('button', {class: 'go small', onclick: () => go('account')}, 'Connect')))];
-globalThis.Account = {get on() { return !!cc(); }, get busy() { return !!busy; }, get: cc, connect, sync, leave, start, card};
+globalThis.Account = {get on() { return !!cc(); }, get busy() { return !!busy; }, get starting() { return starting; }, get: cc, connect, sync, leave, start, card};
 })();

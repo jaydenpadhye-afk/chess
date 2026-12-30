@@ -107,3 +107,9 @@ dialog.ending { max-width: none; max-height: none; width: 100%; height: 100%; ma
 .thumb.checks > svg { width: 62%; height: auto; margin: auto; } .thumb.checks:has(> svg) { display: grid; place-items: center; }
 .wide-button > .pic, .wide-button > svg { width: 26px; height: 26px; flex: none; }
 .cc-auto { margin-top: 12px; }
+.move-time { padding: 3px 10px; border-radius: 6px; background: #f1f1f1; color: #262421; font: 700 16px/1.25 var(--body, inherit); font-variant-numeric: tabular-nums; margin-left: 12px; }
+.move-time.low { background: #e02828; color: #fff; }
+.move-time[hidden] { display: none; }
+.tabs.six { grid-template-columns: repeat(6, minmax(0, 1fr)); max-width: 640px; }
+@media (min-width: 900px) { .tabs.six { max-width: none; } }
+.match-box + .match-box { margin-top: 10px; } .match > .go.small { margin-right: 12px; }
