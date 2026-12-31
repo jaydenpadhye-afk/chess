@@ -2,7 +2,7 @@
    Pages: the newest version from the internet whenever it has arrived whole within 2 seconds, otherwise the saved copy (so it still opens offline).
    Everything else (engine files, icons): the saved copy right away, refreshed in the background. */
 importScripts('claudefish/files.js');
-const CACHE = 'chess-offline-v40', FISH = 'claudefish-' + CLAUDEFISH_FILES.version, BIG = 'fishdata', FISHDIR = new URL('claudefish/', self.registration.scope).href;
+const CACHE = 'chess-offline-v41', FISH = 'claudefish-' + CLAUDEFISH_FILES.version, BIG = 'fishdata', FISHDIR = new URL('claudefish/', self.registration.scope).href;
 const FILES = ['./', './index.html', './openings/', './openings/index.html', './drills/', './drills/index.html',
   './drills/stockfish-19-lite-single.js', './drills/stockfish-19-lite-single.wasm', './drills/stockfish-license.txt', './drills/montserrat.woff2',
   './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];

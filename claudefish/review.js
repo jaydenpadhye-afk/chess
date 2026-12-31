@@ -52,6 +52,13 @@ function offered(p, m, q) {
 }
 const landsOnLast = (g, i) => i > 0 && g.moves[i].captured && g.moves[i].to === g.moves[i - 1].to && !!g.moves[i - 1].captured;
 function plainCapture(g, i) { const m = g.moves[i]; return !!m.captured && (landsOnLast(g, i) || R.exchange(g.pos[i], m) >= Math.min(3, R.VALUE[m.captured.toLowerCase()])); }
+// In a decided game a bad move costs hardly any winning chances. What it gives away is measured in pawns there, next to how much is lost or won already, and put on the scale of LOSS (at most a mistake).
+const DEAD = 0.12;
+function slipOf(x) {
+  if (x.top || !x.best || Math.min(x.before, 1 - x.before) > DEAD) return 0; const a = x.best.cp, b = x.line.cp; if (a === undefined || Math.abs(a) > 2000) return 0;
+  if (b === undefined) return x.line.mate < 0 && a > -1500 ? 0.03 : 0; if (Math.abs(b) > 3000) return b < 0 && a > -1500 ? 0.03 : 0;
+  return clamp((a - b) / (100 + Math.abs(a) / 4) * 0.1, 0, 0.15);
+}
 // What the mover could expect with the best move and has after the one played.
 function weigh(g, looks, i, k) {
   const a = looks[i], b = looks[i + 1], u = g.game.moves[i], best = a.lines[0]; let after, line;
@@ -60,7 +67,7 @@ function weigh(g, looks, i, k) {
   const before = best ? chanceOf(best, k) : 0.5, top = !!best && (best.pv[0] === u || b.over === 'checkmate'), second = a.lines[1] ? chanceOf(a.lines[1], k) : null;
   const same = a.lines.find(l => l.pv[0] === u); let loss = top ? 0 : Math.max(0, before - after);
   if (!top && same && best.cp !== undefined && same.cp !== undefined && best.cp - same.cp <= 3 && loss < 0.03) loss = 0;  // as good as the best
-  return {before, after, line, loss, top: top || (same && loss === 0 && best.cp !== undefined), best, second, gap: second === null ? 1 : before - second};
+  const x = {before, after, line, loss, top: top || (same && loss === 0 && best.cp !== undefined), best, second, gap: second === null ? 1 : before - second}; x.slip = slipOf(x); return x;
 }
 // A short checkmate that the mover gives away ('missed') or walks into although it could be avoided ('allowed'), also when that changes nothing about who wins
 function mateSlip(x) {
@@ -68,11 +75,11 @@ function mateSlip(x) {
   return M > 0 && M <= 3 && !(L === 1) && (M === 1 || !(L > 0 && L < M + 2)) ? 'missed' : '';
 }
 function nameMove(g, looks, w, i) {
-  const p = g.pos[i], m = g.moves[i], q = g.pos[i + 1], x = w[i], last = w[i - 1], choices = R.legal(p).length;
+  const p = g.pos[i], m = g.moves[i], q = g.pos[i + 1], x = w[i], cost = Math.max(x.loss, x.slip), last = w[i - 1], choices = R.legal(p).length;
   if (g.known[i + 1] && x.loss < LOSS.inaccuracy) return 'book';  // a known move that loses is judged like any other
   if (choices === 1) return 'forced';
   if (looks[i + 1].over === 'checkmate') return 'best';
-  const nearBest = x.top || x.loss <= LOSS.excellent;
+  const nearBest = x.top || cost <= LOSS.excellent;
   if (nearBest && mateSlip(x)) return 'good';
   if (nearBest) {
     const gift = offered(p, m, q), instead = looks[i].lines.filter(l => l.pv[0] !== g.game.moves[i]).map(l => chanceOf(l, x.k));
@@ -87,7 +94,7 @@ function nameMove(g, looks, w, i) {
   // The opponent had just gone wrong and gets away with it
   if (last && last.loss >= LOSS.inaccuracy && x.loss >= 0.08 && x.after >= 1 - last.before - 0.05) return 'miss';
   if (x.loss <= LOSS.inaccuracy && x.trap) return 'tricky';
-  return x.loss <= LOSS.good ? 'good' : x.loss <= LOSS.inaccuracy ? 'inaccuracy' : x.loss <= LOSS.mistake ? 'mistake' : 'blunder';
+  return cost <= LOSS.good ? 'good' : cost <= LOSS.inaccuracy ? 'inaccuracy' : cost <= LOSS.mistake ? 'mistake' : 'blunder';
 }
 // ---- Accuracy and ratings ----
 // Set so that games get about the accuracy that players know from the big chess sites
@@ -96,7 +103,10 @@ const accuracyOf = losses => losses.length ? sum(losses.map(moveScore)) / losses
 // What players report: the rating that usually goes with an accuracy
 const CURVE = [[0, 100], [40, 200], [50, 350], [55, 480], [60, 620], [65.5, 800], [70, 1080], [73.4, 1250], [80, 1500], [85, 1650], [90, 1800], [95, 2100], [98, 2400], [100, 2700]];
 const ratingOf = acc => { const a = clamp(acc, 0, 100), i = Math.max(1, CURVE.findIndex(([x]) => x >= a)), [x0, y0] = CURVE[i - 1], [x1, y1] = CURVE[i]; return y0 + (y1 - y0) * (a - x0) / (x1 - x0); };
-const gameRating = acc => Math.round(ratingOf(acc) / 50) * 50;
+// The accuracy of a side counts the moves by how open the game still was: with 10% winning chances or more in full, in a decided game (where nearly every move looks perfect) a tenth. Checked on 14,700 sides of public games with known ratings: closer to the players' ratings, and about the same average as before.
+const weightOf = x => clamp(Math.max(Math.min(x.before, 1 - x.before), Math.min(x.after, 1 - x.after)) / 0.1, 0.1, 1), scoreOf = loss => 100 * Math.exp(-11.5 * clamp(loss, 0, 1));
+// The rating for one game. A few moves say little, so the rating that the player has anyway counts like USUAL open moves; without one there has to be enough to judge.
+const USUAL = 10, gameRating = (acc, n = Infinity, own = 0) => own ? Math.round((n === Infinity ? ratingOf(acc) : (n * ratingOf(acc) + USUAL * clamp(own, 100, 2700)) / (n + USUAL)) / 50) * 50 : n < 4 ? null : Math.round(ratingOf(acc) / 50) * 50;
 const force = b => b.reduce((n, x) => n + (x && !'pPkK'.includes(x) ? R.VALUE[x.toLowerCase()] : 0), 0);  // pieces on the board without pawns
 function phaseOf(p, i) {
   const f = force(p.board); if (f <= 26) return 'endgame';
@@ -120,9 +130,9 @@ function report(g, looks, w, names, rev) {
       if (phase === 'opening') groups.opening.push(x.loss); else if (phase === 'endgame') groups.endgame.push(x.loss);
       if (names[i] !== 'book' && sharp) groups.tactics.push(x.loss); else if (phase === 'middlegame') groups.strategy.push(x.loss);
     }
-    const losses = mine.filter(i => names[i] !== 'forced').map(i => names[i] === 'book' ? 0 : w[i].loss), acc = accuracyOf(losses);
+    const told = mine.filter(i => names[i] !== 'forced'), share = told.map(i => names[i] === 'book' ? 1 : weightOf(w[i])), n = sum(share), acc = told.length ? sum(told.map((i, j) => share[j] * scoreOf(names[i] === 'book' ? 0 : Math.max(w[i].loss, w[i].slip)))) / n : null;
     const skills = Object.fromEntries(SKILLS.map(s => [s, skillOf(s, groups[s], acc)]));
-    sides[c] = {moves: mine.length, counts, accuracy: acc === null ? null : Math.round(acc * 10) / 10, rating: acc === null || mine.length < 5 ? null : gameRating(acc), skills};
+    sides[c] = {moves: mine.length, open: n, counts, accuracy: acc === null ? null : Math.round(acc * 10) / 10, rating: acc === null || mine.length < 5 ? null : gameRating(acc, n, g.game.ratings?.[c]), skills};
   }
   return sides;
 }
@@ -133,7 +143,7 @@ const weighAll = (g, looks, k) => g.moves.map((_, i) => looks[i] && looks[i + 1]
 function finish(g, looks, w, k, threats) { const names = []; w.forEach((_, i) => names.push(nameMove(g, looks, w, i))); const rev = {...g, looks, weights: w, names, threats, k}; rev.sides = report(g, looks, w, names, rev); return rev; }
 // Which moves deserve a second, longer look: everything that looks bad, is close to a limit, or may be great or brilliant. The marks during a game use the same rule.
 const CLOSE = [LOSS.excellent, LOSS.good, LOSS.inaccuracy, LOSS.mistake], settled = x => (Math.min(x.before, x.after) > 0.94 || Math.max(x.before, x.after) < 0.06) && !mateSlip(x);  // settled: only a checkmate still matters
-const doubtful = (g, x, i) => !((g.known[i + 1] && x.loss < 0.07) || settled(x)) && (x.loss >= 0.04 || (x.loss > 0 && CLOSE.some(t => Math.abs(x.loss - t) < 0.006)) || (x.top && (x.gap >= 0.12 && x.before < 0.97 || Math.abs(x.before - x.after) >= 0.08)) || (x.loss <= 0.02 && x.after >= 0.45 && offered(g.pos[i], g.moves[i], g.pos[i + 1]).net >= 2));
+const doubtful = (g, x, i) => !(g.known[i + 1] && x.loss < 0.07) && x.slip >= 0.04 || !((g.known[i + 1] && x.loss < 0.07) || settled(x)) && (x.loss >= 0.04 || (x.loss > 0 && CLOSE.some(t => Math.abs(x.loss - t) < 0.006)) || (x.top && (x.gap >= 0.12 && x.before < 0.97 || Math.abs(x.before - x.after) >= 0.08)) || (x.loss <= 0.02 && x.after >= 0.45 && offered(g.pos[i], g.moves[i], g.pos[i + 1]).net >= 2));
 async function run(game, {depth = 'normal', rating = 1200, onProgress = () => {}, group = 'review', rank = 2} = {}) {
   await loadBook().catch(() => {}); const g = unfold(game), n = g.moves.length, base = BUDGET[depth] || BUDGET.normal, looks = [], found = [], k = slope(rating), ask = g.pos.map((_, i) => i).filter(i => asks(g, i)); let done = 0, total = n + 1 + ask.length;
   const step = () => { done++; onProgress(Math.min(1, done / total)); };

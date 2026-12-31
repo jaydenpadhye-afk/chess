@@ -2,7 +2,7 @@
 (() => {
 const R = globalThis.Rules;
 // After an update of the page the player is taken back to the same place
-const hot = globalThis.claude?.hot; let up = false; const boot = d => { if (up) return; up = true; Store.load(); if (d?.now && !Store.now.get()) Store.now.set(d.now); UI.applyTheme(); Store.watchers.add(UI.applyTheme); { const to = /^#(random|randomplay|account|plan|games|han)$/.exec(location.hash)?.[1], way = to === 'randomplay' ? ['random', to] : [to]; if (to) history.replaceState(null, '', location.pathname + location.search); if (to && UI.HOST) UI.enter(...way); else { UI.restore(d?.trail); if (to) for (const n of way) UI.go(n, {}); } } globalThis.Account?.start(); setTimeout(() => globalThis.Awards?.check(), 3000); };
+const hot = globalThis.claude?.hot; let up = false; const boot = d => { if (up) return; up = true; Store.load(); setTimeout(() => globalThis.Study?.recount(), 4000); if (d?.now && !Store.now.get()) Store.now.set(d.now); UI.applyTheme(); Store.watchers.add(UI.applyTheme); { const to = /^#(random|randomplay|account|plan|games|han)$/.exec(location.hash)?.[1], way = to === 'randomplay' ? ['random', to] : [to]; if (to) history.replaceState(null, '', location.pathname + location.search); if (to && UI.HOST) UI.enter(...way); else { UI.restore(d?.trail); if (to) for (const n of way) UI.go(n, {}); } } globalThis.Account?.start(); setTimeout(() => globalThis.Awards?.check(), 3000); };
 hot?.snapshot?.(() => ({trail: UI.place(), now: Store.now.get()})); if (hot?.ready) { hot.ready(boot); setTimeout(boot, 2500); } else boot(hot?.data);
 Review.loadBook().catch(() => {});
 // The engine is 19 MB the first time. Inside somebody's website it is fetched once the visitor touches the app, not for a mere look at it.
