@@ -636,7 +636,7 @@ addEventListener('pageshow',function(e){if(e.persisted)hide()});show('Loading ch
   </section>
   <section class="panel" id="panel" aria-live="polite"></section>
 </main>
-<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 76</div><div id="ver" title="chess.fun version">v76</div>
+<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 77</div><div id="ver" title="chess.fun version">v77</div>
 </div>
 <script>
 // On a phone the tabs stand under the scrolling part, on a computer in the column at the left
@@ -988,6 +988,7 @@ const Engine = (() => {
     await init;
     RU.setFen(fen);
     if (!RU.legalList().length) return { score: RU.inCheck() ? -MATE : 0, mate: RU.inCheck() ? 0 : null, pv: [], depth: 0, over: true };
+    if (cur && cur.tag === 'bkbar' && cur.ms > 2500 && (opt || {}).tag !== 'bkbar') cancelTag('bkbar');      // the long look for the bar of a lesson never keeps others waiting
     return new Promise(resolve => { q.push({ id: ++seq, fen, ms, onInfo, resolve, ...(opt || {}) }); pump(); });
   }
   function cancelAll() {
@@ -2664,7 +2665,7 @@ let BKBAR = 0;
 function bkBar(fen) {
   const k = ++BKBAR, turn = fen.split(' ')[1]; Engine.cancelTag('bkbar');
   const show = r => { if (r && k === BKBAR && view === 'book' && BK && !BK.try) setBar(r, turn); };
-  Engine.analyse(fen, 2500, show, { tag: 'bkbar' }).then(show);
+  Engine.analyse(fen, BK.mode === 'follow' ? 60000 : 2500, show, { tag: 'bkbar' }).then(show);      // in a lesson it looks deeper for as long as the position stays, up to a minute
 }
 /* choose an opening */
 /* opening library: grouped into families by the first moves, one expandable card per opening with a small board */
