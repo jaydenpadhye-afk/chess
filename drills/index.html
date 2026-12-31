@@ -564,6 +564,8 @@ html.flat .tabs button::after{display:none}
 html.flat .tabs button{color:#b5b3b0;font-weight:700}html.flat .tabs button.on{color:#fff}html.flat .tabs button.on svg{color:var(--green)}
 
 html,body,button{touch-action:manipulation}
+/* the opening shuffle: which line is it? */
+.coask{display:grid;grid-template-columns:1fr 1fr;gap:8px}.coask .btn{min-height:52px;padding:6px 8px;white-space:normal;line-height:1.2;font-size:14.5px;overflow-wrap:anywhere}
 /* the cover: until the page is ready, and while another part of the site opens */
 .coline{display:grid;gap:7px}.coline small{color:var(--mut);font-size:12.5px;font-weight:700}.coline b{font-size:20px;line-height:1.2}.colist{display:grid;gap:2px}.colist div{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;font-weight:600;font-size:14px;color:var(--mut)}.colist div.has{color:var(--ink)}.colist div.now{background:#403d39;color:#fff}.colist i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#403d39;font-style:normal;font-size:12px;font-weight:800;flex:0 0 auto}.colist .has i{background:var(--green);color:#fff}.colist small{font-size:12px;color:var(--mut)}.cogo{display:grid;gap:2px;line-height:1.25;padding-top:9px;padding-bottom:9px}.cogo small{font-size:13px;font-weight:600;opacity:.92}
 #boot{position:fixed;inset:0;z-index:200;display:grid;place-content:center;justify-items:center;gap:18px;background:#2b2926;color:#f3f2f0;font-weight:700;text-align:center;padding:24px}
@@ -634,7 +636,7 @@ addEventListener('pageshow',function(e){if(e.persisted)hide()});show('Loading ch
   </section>
   <section class="panel" id="panel" aria-live="polite"></section>
 </main>
-<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 71</div><div id="ver" title="chess.fun version">v71</div>
+<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 72</div><div id="ver" title="chess.fun version">v72</div>
 </div>
 <script>
 // On a phone the tabs stand under the scrolling part, on a computer in the column at the left
@@ -2324,8 +2326,12 @@ function startBook(mode) {
 }
 /* ---------- an opening is learned one line at a time ----------
    Line 1: once with arrows, then from memory until it goes flawlessly NEED times in a row. Then line 2 the same way, then both by name in random order until each has been played without a slip,
-   then line 3, then all three shuffled, and so on. BDECK.co[opening] = {n: lines known, stage: 'learn' | 'mix' | 'done', seen: arrows shown, r: flawless runs in a row, ok: lines played flawlessly in this shuffle} */
+   then line 3, then all three shuffled, and so on. At the end comes the opening shuffle ('test'): no names, the player spots the line from the moves, names it and plays it.
+   BDECK.co[opening] = {n: lines known, stage: 'learn' | 'mix' | 'test' | 'done', seen: arrows shown, r: flawless runs in a row, ok: lines played flawlessly in this shuffle} */
 const NEED = 2, coLines = name => opLib().find(o => o.name === name).lines, lineName = i => BOOKLINES[i][1].replace(' (Main Line)', ''), coName = i => lineName(i) === 'Main Line' ? BOOKLINES[i][0] : lineName(i);
+const coSans = i => BOOKLINES[i][3].replace(/[+#]/g, '').split(' ');
+function coMoves(i) { const l = []; let f = STARTFEN; for (const s of coSans(i)) { RU.setFen(f); const m = RU.legalList().find(x => x.san.replace(/[+#]/g, '') === s); if (!m) break; l.push(m.uci); f = after(f, m.uci); } return l; }
+const coFit = n => { const w = coSans(BK.idx).slice(0, n).join(' '); return coLines(BDECK.cur).filter(x => coSans(x).slice(0, n).join(' ') === w); };   // the lines that begin with the first n moves of this one
 const coNew = () => ({ n: 0, stage: 'learn', seen: false, r: 0, ok: [] });
 function course(name) { const all = BDECK.co || (BDECK.co = {}); return all[name] || (all[name] = coNew()); }
 function openCourse(name) { BDECK.cur = name; course(name); saveDeck(); BK = null; startBook('follow'); }
@@ -2334,25 +2340,26 @@ function coStep(name) {                                      // what comes next,
   const C = course(name), L = coLines(name), many = L.length > 1;
   if (C.stage === 'learn') return (many ? 'Line ' + (C.n + 1) + ' of ' + L.length + ' · ' : '') + (C.seen ? 'from memory' + (C.r ? ' · ' + C.r + ' of ' + NEED + ' flawless' : '') : 'follow the arrows');
   if (C.stage === 'mix') return 'Lines 1–' + C.n + ' shuffled · ' + C.ok.length + ' of ' + C.n + ' flawless';
-  return many ? 'All ' + L.length + ' lines memorized · shuffled practice' : 'Memorized · practice';
+  if (C.stage === 'test') return 'Opening shuffle · ' + C.ok.length + ' of ' + L.length + ' spotted and played';
+  return many ? 'All ' + L.length + ' lines memorized · opening shuffle' : 'Memorized · practice';
 }
 function coRound(again) {
   if (BK) BK.try = null;
   const my = ++token, name = BDECK.cur, C = course(name), L = coLines(name); Engine.cancelAll(); G.interactive = false;
   let i; if (again !== undefined) i = again; else if (C.stage === 'learn') i = L[C.n]; else { let pool = coKnown(name, C).filter(x => !C.ok.includes(x)); if (pool.length > 1) pool = pool.filter(x => x !== BDECK.last); i = pool[Math.floor(Math.random() * pool.length)]; }
   BDECK.last = i; saveDeck(); const B = BOOKLINES[i];
-  Object.assign(BK, { idx: i, side: B[2], name: B[0] + ': ' + B[1], lastName: '', line: [], onLine: true, ready: false, answer: null, shown: false, misses: 0, slips: 0, clean: true, guided: C.stage === 'learn' && !C.seen, rounds: BK.rounds + 1, fen: STARTFEN, ply: 0 });
-  let f = STARTFEN; for (const s of B[3].split(' ')) { RU.setFen(f); const m = RU.legalList().find(x => x.san.replace(/[+#]/g, '') === s.replace(/[+#]/g, '')); if (!m) break; BK.line.push(m.uci); f = after(f, m.uci); }
+  Object.assign(BK, { idx: i, side: B[2], name: B[0] + ': ' + B[1], lastName: '', line: [], onLine: true, ready: false, answer: null, shown: false, misses: 0, slips: 0, clean: true, guided: C.stage === 'learn' && !C.seen, rounds: BK.rounds + 1, fen: STARTFEN, ply: 0, test: L.length > 1 && (C.stage === 'test' || C.stage === 'done'), named: false, note: '' });
+  BK.line = coMoves(i);
   scrollTo(0, 0); setPos(STARTFEN, { flip: BK.side === 'b' }); coTurn(my);
 }
 function coPanel(msg, cls, end) {
-  const name = BDECK.cur, C = course(name), L = coLines(name), i = BK.idx, k = L.indexOf(i), known = coKnown(name, C), half = Math.ceil((BK.line.length - (BK.side === 'w' ? 0 : 1)) / 2), mine = Math.ceil((BK.ply - (BK.side === 'w' ? 0 : 1)) / 2);
+  const name = BDECK.cur, C = course(name), L = coLines(name), i = BK.idx, k = L.indexOf(i), known = coKnown(name, C), half = Math.ceil((BK.line.length - (BK.side === 'w' ? 0 : 1)) / 2), mine = Math.ceil((BK.ply - (BK.side === 'w' ? 0 : 1)) / 2), veiled = BK.test && !BK.named;
   panel.innerHTML = '<div class="row"><button class="btn" id="bback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b class="grow">' + esc(name) + '</b><span class="mut">' + known.length + ' / ' + L.length + (L.length > 1 ? ' lines' : ' line') + '</span></div>' +
-    '<div class="coline"><small>' + (C.stage === 'learn' ? (BK.guided ? 'New line' : 'From memory') : 'Play this line') + ' · you are ' + (BK.side === 'w' ? 'White' : 'Black') + '</small><b>' + esc(coName(i)) + '</b><div class="pmeter"><i style="width:' + (100 * (end ? 1 : Math.max(0, mine) / half)) + '%"></i></div></div>' +
+    '<div class="coline"><small>' + (C.stage === 'learn' ? (BK.guided ? 'New line' : 'From memory') : BK.test ? 'Opening shuffle' : 'Play this line') + ' · you are ' + (BK.side === 'w' ? 'White' : 'Black') + '</small><b>' + (veiled ? 'Spot the line' : esc(coName(i))) + '</b><div class="pmeter"><i style="width:' + (100 * (end ? 1 : Math.max(0, mine) / half)) + '%"></i></div></div>' +
     '<div class="verdict ' + (cls || 'info') + '"><span class="ic">' + (cls === 'ok' ? '✓' : cls === 'bad' ? '✕' : BK.guided ? '→' : '?') + '</span><span>' + msg + '</span></div>' +
     (end ? '<button class="btn go big" id="bnext">' + end + '</button>' : '<div class="row">' + (BK.guided ? '<button class="btn grow" id="bknow">I know it already</button>' : '<button class="btn grow" id="bshow">Show me</button>') + '<button class="btn grow" id="bagain"' + (BK.ply < 2 ? ' disabled' : '') + '>Start again</button></div>') +
     '<div class="mut">' + coStep(name) + '</div>' +
-    (L.length > 1 ? '<div class="colist">' + L.map((x, n) => { const has = known.includes(x), now = C.stage === 'learn' ? n === C.n : x === i, ok = C.stage !== 'learn' && C.ok.includes(x); return '<div class="' + (has ? 'has' : '') + (now ? ' now' : '') + '"><i>' + (has ? '✓' : n + 1) + '</i><span class="grow">' + esc(coName(x)) + '</span>' + (ok ? '<small>flawless</small>' : now && C.stage === 'learn' ? '<small>learning</small>' : has ? '' : '<small>later</small>') + '</div>'; }).join('') + '</div>' : '') +
+    (L.length > 1 ? '<div class="colist">' + L.map((x, n) => { const has = known.includes(x), now = C.stage === 'learn' ? n === C.n : x === i && !veiled, ok = C.stage !== 'learn' && C.ok.includes(x); if (BK.test && !ok && !now) return '<div><i>?</i><span class="grow">Hidden line</span></div>'; return '<div class="' + (has ? 'has' : '') + (now ? ' now' : '') + '"><i>' + (has ? '✓' : n + 1) + '</i><span class="grow">' + esc(coName(x)) + '</span>' + (ok ? '<small>flawless</small>' : now && C.stage === 'learn' ? '<small>learning</small>' : has ? '' : '<small>later</small>') + '</div>'; }).join('') + '</div>' : '') +
     '<div class="swrow" id="btry"><span class="sw"></span><b>Try my own line</b></div>' +
     '<div class="row"><button class="btn grow" id="bpunish">Punish wrong moves</button><button class="btn ghost" id="breset">Restart this opening</button></div>';
   $('bback').onclick = () => { BK = null; pickOpenings(); };
@@ -2372,13 +2379,20 @@ async function coTurn(my) {
     const u = BK.line[BK.ply], a = G.arr.slice(); BK.fen = after(BK.fen, u); BK.ply++;
     setPos(BK.fen, { flip: BK.side === 'b', last: [u.slice(0, 2), u.slice(2, 4)], anim: animOf(a, u) });
   }
-  if (BK.ply >= BK.line.length) return coEnd();
+  const over = BK.ply >= BK.line.length;
+  if (BK.test && !BK.named && (over || coFit(BK.ply).length === 1)) return coAsk(my);
+  if (over) return coEnd();
   const want = BK.line[BK.ply], san = sanAt(BK.fen, want); BK.ready = true; BK.answer = want; BK.misses = 0; BK.shown = false;
   G.arrows = BK.guided ? [[want, 'g']] : []; G.interactive = true; draw(); $('turnline').textContent = (BK.side === 'w' ? 'White' : 'Black') + ' to move';
-  coPanel(BK.guided ? 'Play <span class="mv">' + esc(numAt(BK.ply, san)) + '</span>' : BK.ply < 2 ? 'Play this line from memory.' : 'Your move.');
-  G.onMove = async uci => {
+  coPanel(BK.guided ? 'Play <span class="mv">' + esc(numAt(BK.ply, san)) + '</span>' : BK.note ? BK.note + ' Your move.' : BK.test && !BK.named ? coHint() : BK.ply < 2 ? 'Play this line from memory.' : 'Your move.', BK.note ? BK.noteCls : ''); BK.note = '';
+  G.onMove = async (uci, free) => {                       // free: another line of the opening shuffle was chosen
     const a = G.arr.slice(), s = G.legal[uci], to = SQI(uci.slice(2, 4));
-    if (uci !== want) {
+    if (uci !== want && !free && BK.test && !BK.named) {                                       // no name was given: a move of any line that is still to come is right
+      const C = course(BDECK.cur), fits = coFit(BK.ply).filter(x => coSans(x)[BK.ply] === s.replace(/[+#]/g, '')), left = fits.filter(x => !C.ok.includes(x));
+      if (left.length) { const i = left[Math.floor(Math.random() * left.length)]; Object.assign(BK, { idx: i, name: BOOKLINES[i][0] + ': ' + BOOKLINES[i][1], line: coMoves(i) }); BDECK.last = i; saveDeck(); return G.onMove(BK.line[BK.ply], true); }
+      if (fits.length) { G.sel = null; draw(); coPanel('<span class="mv">' + esc(s) + '</span> is good, but you have shown that line already. Play another one.'); return; }
+    }
+    if (uci !== want && !free) {
       const f2 = after(BK.fen, uci), other = coKnown(BDECK.cur).find(x => x !== BK.idx && BOOKLINES[x][3].split(' ').slice(0, BK.ply + 1).join(' ').replace(/[+#]/g, '') === BOOKLINES[BK.idx][3].split(' ').slice(0, BK.ply).concat(s).join(' ').replace(/[+#]/g, ''));
       if (!BK.guided) { BK.clean = false; if (!BK.misses) BK.slips++; } BK.misses++; shake(); G.sel = null; G.arrows = BK.guided || BK.misses > 1 ? [[want, 'g']] : []; draw();
       coPanel('<span class="mv">' + esc(s) + '</span> ' + (other !== undefined ? 'belongs to the ' + esc(coName(other)) + '.' : inBook(f2) ? 'is a book move too, but not in this line.' : 'isn’t the move.') + (BK.guided || BK.misses > 1 ? ' Play <span class="mv">' + esc(san) + '</span>.' : ' Try again.'), 'bad'); return;
@@ -2388,6 +2402,25 @@ async function coTurn(my) {
     setPos(BK.fen, { flip: BK.side === 'b', last: [uci.slice(0, 2), uci.slice(2, 4)], anim: animOf(a, uci), badge: { sq: to, txt: CLS.book[0], col: CLS.book[1] } });
     await sleep(BK.ply >= BK.line.length ? 300 : 480); if (my !== token) return; coTurn(my);
   };
+}
+// The opening shuffle: when the player's own move decides which line it is, say so
+function coHint() {
+  const C = course(BDECK.cur), next = new Set(coFit(BK.ply).filter(x => !C.ok.includes(x)).map(x => coSans(x)[BK.ply]));
+  return next.size > 1 ? 'You choose the line here. Your move.' : BK.ply < 2 ? 'No names now. Watch the moves and spot the line.' : 'Your move.';
+}
+function coAsk(my) {                                         // the moves leave only one line: which one is it?
+  const L = coLines(BDECK.cur), right = coFit(BK.ply), i = BK.idx; let n = BK.ply; while (n > 1 && coFit(n - 1).length === right.length) n--;
+  const sign = numAt(n - 1, coSans(i)[n - 1]), names = new Set(right.map(coName)), pick = shuffle([i, ...shuffle(L.filter(x => !right.includes(x) && !names.has(coName(x)))).slice(0, 3)]);
+  G.interactive = false; BK.ready = false; BK.answer = null; G.arrows = []; draw(); $('turnline').textContent = '';
+  // right below the board, so that the position and the answers are seen together
+  panel.innerHTML = '<div class="coline"><small>Opening shuffle · you are ' + (BK.side === 'w' ? 'White' : 'Black') + '</small><b>Which line is this?</b></div><div class="coask">' + pick.map(x => '<button class="btn" data-ln="' + x + '">' + esc(coName(x)) + '</button>').join('') + '</div>' +
+    '<div class="row"><button class="btn" id="bback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><span class="mut">' + coStep(BDECK.cur) + '</span></div>';
+  $('bback').onclick = () => { BK = null; pickOpenings(); };
+  { const r = panel.querySelector('.coask').getBoundingClientRect(), t = $('tabs').getBoundingClientRect(), low = t.top > innerHeight / 2 ? t.top : innerHeight, d = r.bottom + 8 - low; if (d > 0) { $('scroll').scrollTop += d; if (panel.querySelector('.coask').getBoundingClientRect().bottom > low) window.scrollBy(0, d); } }
+  panel.querySelectorAll('[data-ln]').forEach(b => b.onclick = () => {
+    if (my !== token || BK.named) return; const ok = +b.dataset.ln === i; BK.named = true; if (!ok) { BK.clean = false; BK.slips++; shake(); } else sfx('line'); scrollTo(0, 0);
+    BK.note = (ok ? 'Yes! ' : 'No, this is the ' + esc(coName(i)) + '. ') + '<span class="mv">' + esc(sign) + '</span> ' + (ok ? 'gives it away.' : 'tells you.'); BK.noteCls = ok ? 'ok' : 'bad'; coTurn(my);
+  });
 }
 function coEnd() {                                           // the line is over: what was reached, and what comes next
   const name = BDECK.cur, C = course(name), L = coLines(name), i = BK.idx, clean = BK.clean; G.interactive = false; BK.ready = false; BK.answer = null; $('turnline').textContent = '';
@@ -2411,9 +2444,11 @@ function coEnd() {                                           // the line is over
       else if (left) { msg = 'Flawless! ' + left + ' to go.'; end = 'Next line'; }
       else { C.ok = [];
         if (C.stage === 'mix' && C.n < L.length) { C.stage = 'learn'; C.seen = false; C.r = 0; msg = (C.n === 2 ? 'Both' : 'All ' + C.n) + ' lines flawless! Time for line ' + (C.n + 1) + '.'; end = 'Learn line ' + (C.n + 1); }
-        else { const first = C.stage === 'mix'; C.stage = 'done'; msg = first ? (L.length === 2 ? 'Both' : 'All ' + L.length) + ' lines flawless. You know the ' + esc(name) + '!' : L.length > 1 ? 'Every line flawless again!' : 'Still flawless!'; end = 'Practice again'; } }
+        else if (C.stage === 'mix' && L.length > 1) { C.stage = 'test'; msg = (L.length === 2 ? 'Both' : 'All ' + L.length) + ' lines flawless! Last step: the opening shuffle. No names. You spot the line from the moves.'; end = 'Start the opening shuffle'; }
+        else { const first = C.stage === 'test'; C.stage = 'done'; msg = first ? (L.length === 2 ? 'Both' : 'All ' + L.length) + ' lines spotted and played. You know the ' + esc(name) + '!' : L.length > 1 ? 'Every line flawless again!' : 'Still flawless!'; end = 'Practice again'; } }
     }
   }
+  if (BK.note) { msg = BK.note + ' ' + msg; BK.note = ''; }
   saveDeck(); if (good) sfx('master'); coPanel(msg, good ? 'ok' : 'bad', end);
 }
 /* the opponent leaves the book: find the punishment */
