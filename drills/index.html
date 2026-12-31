@@ -636,7 +636,7 @@ addEventListener('pageshow',function(e){if(e.persisted)hide()});show('Loading ch
   </section>
   <section class="panel" id="panel" aria-live="polite"></section>
 </main>
-<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 76</div><div id="ver" title="chess.fun version">v76</div>
+<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 77</div><div id="ver" title="chess.fun version">v77</div>
 </div>
 <script>
 // On a phone the tabs stand under the scrolling part, on a computer in the column at the left
@@ -917,7 +917,7 @@ function setRec(pid, r) { r.h = Date.now(); prog[pid] = r; saveLocal(); pushDoc(
 })();
 
 /* ---------- engines ---------- */
-const T = +new URLSearchParams(location.search).get('t') || 2000, LONG = 600000;
+const T = +new URLSearchParams(location.search).get('t') || 2000, LONG = 1e9;        // LONG: no limit, the engine thinks until the position changes
 const RU = makeEngine();               // rules: legal moves, notation
 const MATE = RU.MATE;
 const Engine = (() => {
@@ -988,6 +988,7 @@ const Engine = (() => {
     await init;
     RU.setFen(fen);
     if (!RU.legalList().length) return { score: RU.inCheck() ? -MATE : 0, mate: RU.inCheck() ? 0 : null, pv: [], depth: 0, over: true };
+    if (cur && cur.tag === 'bkbar' && cur.ms > 2500 && (opt || {}).tag !== 'bkbar') cancelTag('bkbar');      // the long look for the bar of a lesson never keeps others waiting
     return new Promise(resolve => { q.push({ id: ++seq, fen, ms, onInfo, resolve, ...(opt || {}) }); pump(); });
   }
   function cancelAll() {
@@ -1137,7 +1138,7 @@ bb.addEventListener('pointerup', endDrag); bb.addEventListener('pointercancel', 
 addEventListener('resize', () => draw());
 function shake() { sfx('bad'); bb.classList.remove('shake'); void bb.offsetWidth; bb.classList.add('shake'); }
 function setBar(r, turn) {          // r from side to move; bar shows White's share at the bottom
-  const eb = $('evalbar'); eb.classList.toggle('flip', G.flip); $('depthn').textContent = r && r.depth > 0 && r.depth < 99 ? 'Depth ' + r.depth : '';      // how many half-moves the engine has looked ahead
+  const eb = $('evalbar'); eb.classList.toggle('flip', G.flip); $('depthn').textContent = r && r.depth > 0 && r.depth !== 99 ? 'Depth ' + r.depth : '';      // how many half-moves the engine has looked ahead
   if (!r) { eb.classList.add('off'); eb.style.setProperty('--blk', '50%'); eb.querySelector('span').textContent = ''; return; }
   eb.classList.remove('off');
   const wv = turn === 'w' ? 1 : -1;
@@ -2664,7 +2665,7 @@ let BKBAR = 0;
 function bkBar(fen) {
   const k = ++BKBAR, turn = fen.split(' ')[1]; Engine.cancelTag('bkbar');
   const show = r => { if (r && k === BKBAR && view === 'book' && BK && !BK.try) setBar(r, turn); };
-  Engine.analyse(fen, 2500, show, { tag: 'bkbar' }).then(show);
+  Engine.analyse(fen, BK.mode === 'follow' ? LONG : 2500, show, { tag: 'bkbar' }).then(show);      // in a lesson it looks deeper for as long as the position stays
 }
 /* choose an opening */
 /* opening library: grouped into families by the first moves, one expandable card per opening with a small board */
@@ -2734,7 +2735,9 @@ function pickOpenings() {
     (BDECK.cur ? '<button class="btn go big cogo" id="pgo"><span>Continue ' + esc(BDECK.cur) + '</span><small>' + coStep(BDECK.cur) + '</small></button>' : '<div class="mut">Tap an opening. You learn it one line at a time, and the lines you know get shuffled.</div>') +
     '<input id="pq" type="search" aria-label="Search openings" placeholder="Search by name or moves, e.g. “Sicilian” or “e4 c5”" autocomplete="off" style="min-height:44px;padding:0 12px">' +
     '<div id="pside" class="thchips" role="group" aria-label="The side you play"><button data-s="">Both sides</button><button data-s="w">I play White</button><button data-s="b">I play Black</button></div><div id="pfam" class="thchips"></div><div id="plist" class="oplib"></div>' +
+    (begun.length ? '<div class="row"><button class="btn ghost grow" id="presetall">Reset all openings</button></div>' : '') +
     (location.pathname.includes('/drills') ? '<div class="mut" style="text-align:center">Looking for the old Learn and Best Move screens? <a href="../openings/" style="color:var(--cy)">Open classic Opening Lab</a></div>' : '');
+  if ($('presetall')) $('presetall').onclick = e => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to erase all opening progress'; return; } resetOpenings(); pickOpenings(); };
   $('pside').onclick = e => { const b = e.target.closest('button'); if (b) { side = BDECK.side = b.dataset.s; saveDeck(); render(); } };
   $('pfam').onclick = e => { const b = e.target.closest('button'); if (b) { fam = b.dataset.f; render(); } };
   $('plist').onclick = e => { const h = e.target.closest('.oph'); if (h) openCourse(h.dataset.o); };
@@ -2783,8 +2786,11 @@ function tryTurn(note) {
 /* what is known of the openings, kept on this device */
 const SET_SIZE = 8;
 let BDECK = { s: {}, next: 0 }; try { BDECK = JSON.parse(localStorage.getItem('mistakeDrills.bookDeck')) || BDECK; } catch (e) {}
+// Everything learned in the openings starts over; the two switches stay, and what was there is kept once in this browser as bookDeck.old. Lines learned before both sides were played begin again with the arrows (rs 1).
+function resetOpenings() { try { if (BDECK.co || BDECK.p) localStorage.setItem('mistakeDrills.bookDeck.old', JSON.stringify(BDECK)); } catch (e) {} BDECK = { s: {}, next: 0, rs: 1, both: BDECK.both, side: BDECK.side }; saveDeck(); }
 if (BDECK.cur && !BOOKLINES.some((L, i) => L[0] === BDECK.cur && !RISKY.has(i))) BDECK.cur = null;      // an opening that is not taught any more
 const saveDeck = () => { try { localStorage.setItem('mistakeDrills.bookDeck', JSON.stringify(BDECK)); } catch (e) {} };
+if (BDECK.rs !== 1) resetOpenings();
 function lprog(i) { const P = BDECK.p || (BDECK.p = {}); return P[i] || (P[i] = {}); }
 const linesKnown = () => Object.entries(BDECK.p || {}).filter(([i, x]) => BOOKLINES[i] && x.done).length;
 function pickedLines() {
