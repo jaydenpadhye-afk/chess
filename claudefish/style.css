@@ -8,7 +8,7 @@
 .at-play { --side: min(var(--across), max(264px, calc(var(--high) - 276px))); } .at-play.with-bar { --side: min(var(--across), max(264px, calc(var(--high) - 314px))); }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
-html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+html, body { touch-action: manipulation; height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
 body { background: linear-gradient(#22201e, #292624 45%, #312e2b); color: var(--ink); font: 600 15px/1.35 var(--text); -webkit-text-size-adjust: 100%; touch-action: manipulation; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
 button:disabled { cursor: default; }

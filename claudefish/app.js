@@ -146,4 +146,6 @@ let pressed = ''; const named = b => (b.getAttribute('aria-label') || b.textCont
 const refocus = () => setTimeout(() => { if (!pressed || document.activeElement !== document.body) return; const root = [...document.querySelectorAll('dialog[open]')].pop() || app, l = [...root.querySelectorAll('button')], el = l.find(b => named(b) === pressed) || l.find(b => named(b).startsWith(pressed)) || root.querySelector('h1'); if (el?.matches('h1')) el.tabIndex = -1; el?.focus({preventScroll: true}); }, 60);
 addEventListener('pointerdown', () => { pressed = ''; }, true); addEventListener('click', e => { const b = e.detail ? null : e.target.closest?.('button'); if (b) { pressed = named(b); refocus(); } }, true);
 globalThis.Sound = Sound;
+// Two quick taps never zoom the page (two fingers still do)
+document.addEventListener('dblclick', e => { if (!e.target.closest?.('input, textarea')) e.preventDefault(); }, {passive: false});
 })();

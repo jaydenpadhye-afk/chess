@@ -563,7 +563,7 @@ html.flat .dot{background:#0000002b;box-shadow:none}
 html.flat .tabs button::after{display:none}
 html.flat .tabs button{color:#b5b3b0;font-weight:700}html.flat .tabs button.on{color:#fff}html.flat .tabs button.on svg{color:var(--green)}
 
-button{touch-action:manipulation}
+html,body,button{touch-action:manipulation}
 /* the cover: until the page is ready, and while another part of the site opens */
 .coline{display:grid;gap:7px}.coline small{color:var(--mut);font-size:12.5px;font-weight:700}.coline b{font-size:20px;line-height:1.2}.colist{display:grid;gap:2px}.colist div{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;font-weight:600;font-size:14px;color:var(--mut)}.colist div.has{color:var(--ink)}.colist div.now{background:#403d39;color:#fff}.colist i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#403d39;font-style:normal;font-size:12px;font-weight:800;flex:0 0 auto}.colist .has i{background:var(--green);color:#fff}.colist small{font-size:12px;color:var(--mut)}.cogo{display:grid;gap:2px;line-height:1.25;padding-top:9px;padding-bottom:9px}.cogo small{font-size:13px;font-weight:600;opacity:.92}
 #boot{position:fixed;inset:0;z-index:200;display:grid;place-content:center;justify-items:center;gap:18px;background:#2b2926;color:#f3f2f0;font-weight:700;text-align:center;padding:24px}
@@ -634,7 +634,7 @@ addEventListener('pageshow',function(e){if(e.persisted)hide()});show('Loading ch
   </section>
   <section class="panel" id="panel" aria-live="polite"></section>
 </main>
-<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 70</div><div id="ver" title="chess.fun version">v70</div>
+<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 71</div><div id="ver" title="chess.fun version">v71</div>
 </div>
 <script>
 // On a phone the tabs stand under the scrolling part, on a computer in the column at the left
@@ -4068,6 +4068,10 @@ if (new URLSearchParams(location.search).get('t')) window.__bk = () => ({ BK, BD
 go('drill'); tabHash();
 Promise.race([document.fonts ? document.fonts.ready : 0, new Promise(ok => setTimeout(ok, 1500))]).then(() => requestAnimationFrame(() => requestAnimationFrame(Cover.hide)));
 }
+</script>
+<script>
+// Two quick taps never zoom the page (two fingers still do)
+document.addEventListener('dblclick',e=>{if(!e.target.closest?.('input,textarea'))e.preventDefault()},{passive:false});
 </script>
 <script>if('serviceWorker' in navigator&&location.protocol==='https:'||location.hostname==='localhost'){navigator.serviceWorker&&navigator.serviceWorker.register('../sw.js',{scope:'../',updateViaCache:'none'}).then(function(){return navigator.serviceWorker.ready}).then(function(){var e=document.getElementById('offl');if(e)e.textContent=' · Saved for offline ✓'}).catch(function(){})}</script></body>
 </html>
