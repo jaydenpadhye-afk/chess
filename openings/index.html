@@ -544,7 +544,7 @@ const OPENINGS = [
   desc:'Let White take the centre, then strike back with ...e5 and a kingside attack.',
   lines:[
   { name:'Classical: Mar del Plata (Main Line)', moves:'d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6 d5 Ne7', note:'Black\'s knight heads to the kingside for the ...f5 attack.' },
-  { name:'Sämisch Variation', moves:'d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 f3 O-O Be3 e5 Nge2 c6 Qd2 Nbd7', note:'White props up e4 with f3 and may castle long.' },
+  { name:'Sämisch Variation', moves:'d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 f3 O-O Be3 c5 Nge2 Nc6 d5 Ne5', note:'White props up e4 with f3 and may castle long.' },
   { name:'Fianchetto Variation', moves:'d4 Nf6 c4 g6 Nf3 Bg7 g3 O-O Bg2 d6 O-O Nbd7 Nc3 e5 e4 c6 h3', note:'White mirrors the bishop on g2 – a calmer game.' },
   { name:'Four Pawns Attack', moves:'d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 f4 O-O Nf3 c5 d5 e6 Be2 exd5 cxd5', note:'White builds a huge centre; Black undermines it.' },
 ]},
@@ -602,7 +602,7 @@ O('bishops',"Bishop's Opening",'C23–C24','w','w','Bishop to c4 straight away, 
  ['Main Line vs ...Nf6','e4 e5 Bc4 Nf6 d3 c6 Nf3 d5 Bb3 Bd6 Nc3 dxe4 Ng5 O-O Ngxe4','Quiet d3, then Ng5 to pressure the centre.'],
  ['vs ...Bc5','e4 e5 Bc4 Nf6 d3 Bc5 Nf3 d6 c3 O-O O-O a6 Bb3 Ba7','A slow Italian-style setup.']]);
 O('ponziani','Ponziani Opening','C44','w','w','Prepare d4 with c3 – an old but tricky opening.',[
- ['Main Line ...Nf6','e4 e5 Nf3 Nc6 c3 Nf6 d4 Nxe4 d5 Ne7 Nxe5 Ng6 Bd3 Nxe5 Bxe4','White chases the knights around and regains the pawn.'],
+ ['Main Line ...Nf6','e4 e5 Nf3 Nc6 c3 Nf6 d4 Nxe4 d5 Ne7 Nxe5 Ng6 Qe2 Qe7 Nxg6','White chases the knights around and regains the pawn.'],
  ['Black hits back with ...d5','e4 e5 Nf3 Nc6 c3 d5 Qa4 f6 Bb5 Ne7 exd5 Qxd5 d4','The most direct reply: strike the centre.']]);
 O('danish','Danish Gambit','C21','w','w','Sacrifice two pawns for lightning-fast development and two bishops aiming at the king.',[
  ['Accepted: Schlechter Defense','e4 e5 d4 exd4 c3 dxc3 Bc4 cxb2 Bxb2 d5 Bxd5 Nf6 Bxf7+ Kxf7 Qxd8 Bb4+ Qd2 Bxd2+ Nxd2','Black gives material back to reach a safe endgame.'],
@@ -632,7 +632,7 @@ O('stonewallatk','Stonewall Attack','D00','w','w','Pawns on c3, d4, e3, f4 and a
 O('bdg','Blackmar-Diemer Gambit','D00','w','w','A fighting gambit: give the e-pawn to open the f-file.',[
  ['Teichmann Defense (Main Line)','d4 d5 e4 dxe4 Nc3 Nf6 f3 exf3 Nxf3 Bg4 h3 Bxf3 Qxf3 c6 Be3 e6 Bd3','White gets lots of activity for the pawn.']]);
 O('jobava','Jobava London','D00','w','w','A modern twist on the London: knight to c3 instead of c3 pawn.',[
- ['Main Line','d4 d5 Nc3 Nf6 Bf4 e6 e3 Bd6 Bg3 O-O Nf3 b6 Bd3 Bb7 O-O','Trade bishops on your terms, then castle and jump to e5.']]);
+ ['Main Line','d4 d5 Nc3 Nf6 Bf4 e6 e3 Bd6 Bg3 O-O Nf3 b6 Bd3 Bb7 Nb5 Ba6 Nxd6','Trade bishops on your terms, then castle and jump to e5.']]);
 O('veresov','Veresov Attack','D01','w','w','d4, Nc3 and Bg5 – aiming for a quick e4.',[
  ['Main Line','d4 d5 Nc3 Nf6 Bg5 Nbd7 f3 c6 e4 dxe4 fxe4 e5 dxe5 Qa5','White plays f3 and e4 for a big centre.']]);
 O('polish','Polish Opening (Sokolsky)','A00','w','w','1.b4 – a surprise weapon that grabs queenside space.',[
@@ -770,7 +770,7 @@ O('froms',"vs Bird: From's Gambit",'A02','b','fl','Punish 1.f4 with ...e5! – a
 (function(){
   const add=(id,name,moves,note)=>OPENINGS.find(o=>o.id===id).lines.push({name,moves,note});
   add('ruy','Steinitz Defense','e4 e5 Nf3 Nc6 Bb5 d6 d4 Bd7 Nc3 Nf6 O-O Be7 Re1 exd4 Nxd4','Black holds e5 with ...d6 – solid but passive.');
-  add('scandi','Portuguese Gambit','e4 d5 exd5 Nf6 d4 Bg4 f3 Bf5 c4 e6 dxe6 Nc6','A sharp gambit: the bishop jumps out before ...e6.');
+  add('scandi','Portuguese Gambit','e4 d5 exd5 Nf6 d4 Bg4 f3 Bd7 Nc3 c6 dxc6 Nxc6','A sharp gambit: the bishop jumps out before ...e6.');
   add('slav','Semi-Slav: Botvinnik','d4 d5 c4 c6 Nf3 Nf6 Nc3 e6 Bg5 dxc4 e4 b5 e5 h6 Bh4 g5 Nxg5 hxg5 Bxg5 Nbd7','One of the sharpest lines in chess.');
 })();
 
@@ -805,6 +805,8 @@ const mkey=(op,i,side)=>op.id+':'+slug(op.lines[i].name)+':'+side;
 function fromKey(k){const [id,sl,side]=k.split(':');const op=OPENINGS.find(o=>o.id===id);if(!op)return null;const i=op.lines.findIndex(l=>slug(l.name)===sl);return i<0?null:[op,i,side];}
 const rec=(op,i,side)=>store.mastery[mkey(op,i,side)]||{};
 const isMastered=(op,i)=>!!rec(op,i,'both').m;
+/* these ideas cost the side that plays them: the lab starts on the side that punishes them */
+for(const o of OPENINGS)if(["Englund Gambit", "Grob Opening", "Halloween Gambit", "Latvian Gambit", "Stafford Gambit"].includes(o.name))o.side=o.side==='w'?'b':'w';
 const TOTAL=OPENINGS.reduce((a,o)=>a+o.lines.length,0);
 function totalMastered(){return Object.keys(store.mastery).filter(k=>store.mastery[k].m&&fromKey(k)).length;}
 const SPEED={normal:{anim:210,opp:560},fast:{anim:120,opp:300},instant:{anim:0,opp:160}};
