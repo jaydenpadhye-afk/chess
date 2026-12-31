@@ -1,5 +1,5 @@
 self.CLAUDEFISH_FILES = {
-"version": "bf1f944cdc",
+"version": "39e213e19b",
 "files": {
 "account.js": "5e2980b139",
 "app.js": "68bbe75f57",
@@ -16,7 +16,7 @@ self.CLAUDEFISH_FILES = {
 "font.css": "f301b7c8dc",
 "home.js": "a678b6d4f2",
 "icons.js": "c16c8058e7",
-"index.html": "0686b3f683",
+"index.html": "3edf1ad6a1",
 "learn.css": "dd635745c5",
 "learn.js": "7aacf3547b",
 "lines.json": "3d57d59419",
@@ -36,7 +36,7 @@ self.CLAUDEFISH_FILES = {
 "rules.js": "d1383562f7",
 "start.js": "40dbc3a7dd",
 "store.js": "46754edb98",
-"study.js": "ce16ec66f6",
+"study.js": "7461936d79",
 "style.css": "984e955cf7",
 "tables.js": "19da8ca727",
 "tools.css": "a71c748811",

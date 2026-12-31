@@ -17,7 +17,7 @@ const unwanted = () => Object.assign(new Error('no longer needed'), {dropped: tr
 const COUNT = 2, marksOf = rev => ({acc: {w: rev.sides.w.accuracy, b: rev.sides.b.accuracy}, rating: {w: rev.sides.w.rating, b: rev.sides.b.rating}, count: COUNT});
 const remark = (g, rev) => { const now = Store.games.get(g.id); if (!now?.acc || now.count === COUNT || now.data !== g.data) return; for (const x of new Set([g, now])) Object.assign(x, marksOf(rev)); Store.saveGame(now); };
 async function recount() {
-  const old = Store.sorted().filter(g => g.data && g.acc && g.count !== COUNT), done = []; if (!old.length) return;
+  const old = Store.sorted(true).filter(g => g.data && g.acc && g.count !== COUNT), done = []; if (!old.length) return;
   for (const g of old) { try { done.push([g.id, g.data, marksOf(await Review.open(gameOf(g), g.data))]); } catch { /* it is made anew when it is opened */ } await new Promise(ok => setTimeout(ok, 40)); }
   const list = done.map(([id, data, m]) => { const g = Store.games.get(id); return g && g.data === data && g.count !== COUNT ? Object.assign(g, m) : null; }).filter(Boolean); if (list.length) Store.saveGames(list);
 }
