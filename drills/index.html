@@ -456,6 +456,10 @@ html.flat .gcard{border-bottom:1px solid var(--line);border-radius:0}
 
 .wname{display:flex;align-items:center}.wname .grow{flex:1}
 .wclk{font-variant-numeric:tabular-nums;font-weight:800;font-size:19px;padding:3px 12px;border-radius:8px;background:var(--s2);color:var(--mut);border:1px solid var(--line);min-width:74px;text-align:right}
+.dclk{font-variant-numeric:tabular-nums;font-weight:800;font-size:24px;min-width:58px;text-align:center;padding:4px 12px;border-radius:8px;background:#fff;color:#22211f}.dclk.low{background:#e0392b;color:#fff}
+.dscore{display:grid;grid-template-columns:1fr 1fr;gap:8px}.dscore div{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;background:var(--s2);min-width:0}.dscore span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mut)}.dscore b{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}.dscore .up b{color:#a3d160}.dscore small{display:block;color:var(--ink);font-size:16px;font-weight:700}.dscore em{font-style:normal;color:#a3d160}
+.dcode{font-size:40px;font-weight:800;letter-spacing:8px;margin-right:-8px;font-family:var(--head);user-select:all;-webkit-user-select:all}.dres{display:grid;gap:10px}.dline{display:flex;align-items:center;gap:10px}.dline small{display:block;color:var(--mut)}.dline b{font-size:19px}.dline em{font-style:normal;font-weight:800;font-size:22px;min-width:46px;text-align:right}
+.dleg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin:0 5px 0 10px;vertical-align:-1px}.dleg i:first-child{margin-left:0}.dr{font:inherit;color:inherit;background:none;border:0;width:100%;text-align:left;cursor:pointer;display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;min-height:48px}.dr.now{background:var(--s2)}.dr i{font-style:normal;color:var(--mut);min-width:20px}.dr small{color:var(--mut)}.dr b{font-variant-numeric:tabular-nums}.dr b.w{color:#a3d160}.dr b.l{color:#ff8a80}
 .wclk.on{background:var(--ink);color:var(--bg2);border-color:var(--ink)}
 .wwhy{font-size:12.5px;line-height:1.4}
 
@@ -636,7 +640,7 @@ addEventListener('pageshow',function(e){if(e.persisted)hide()});show('Loading ch
   </section>
   <section class="panel" id="panel" aria-live="polite"></section>
 </main>
-<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 77</div><div id="ver" title="chess.fun version">v77</div>
+<div class="foot">Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL-3.0, <a href="https://github.com/official-stockfish/Stockfish">Stockfish</a> authors), with a small home-made backup engine.<span id="offl"></span> · Version 78</div><div id="ver" title="chess.fun version">v78</div>
 </div>
 <script>
 // On a phone the tabs stand under the scrolling part, on a computer in the column at the left
@@ -1470,7 +1474,7 @@ function renderHome() {
   const mc = (id, ic, t, sub, go) => '<button class="btn big mcard' + (go ? ' go' : '') + '" id="' + id + '"><span class="mi"><svg viewBox="0 0 24 24">' + ic + '</svg></span><span class="mt"><b>' + t + '</b><small>' + sub + '</small></span></button>';
   const due = dueList().length, mast = linesKnown();
   const fy = CC ? ccNotes().filter(n => n.b).slice(0, 2) : [];
-  panel.innerHTML = ccRow() + (fy.length ? '<div class="card" style="display:grid;gap:0"><h3 style="margin-bottom:4px">For you, from your chess.com games</h3>' + fy.map(n => '<div class="note"><p>' + n.t + '</p><button class="btn" data-na="' + n.a + '">' + n.b + '</button></div>').join('') + '</div>' : '') + '<div class="hud"><div><b>' + SK.r + '</b><span>Skill rating</span></div><div><b>' + PS.r + '</b><span>Puzzle rating</span></div><div><b>' + PS.streak + '</b><span>Puzzle streak</span></div></div>' +
+  panel.innerHTML = '<div class="menu pair">' + mc('duel', '<path d="M14 3h7v7M21 3l-9.500 9.500M10 21H3v-7M3 21l6-6M4 4l5 5M15 15l5 5"/>', 'Best Move Battle', 'Send a friend the link. Who finds the better move? ' + DU_N + ' rounds', true).replace('mcard', 'mcard wide') + '</div>' + ccRow() + (fy.length ? '<div class="card" style="display:grid;gap:0"><h3 style="margin-bottom:4px">For you, from your chess.com games</h3>' + fy.map(n => '<div class="note"><p>' + n.t + '</p><button class="btn" data-na="' + n.a + '">' + n.b + '</button></div>').join('') + '</div>' : '') + '<div class="hud"><div><b>' + SK.r + '</b><span>Skill rating</span></div><div><b>' + PS.r + '</b><span>Puzzle rating</span></div><div><b>' + PS.streak + '</b><span>Puzzle streak</span></div></div>' +
     '<div class="sec"><h3>Train</h3><div class="menu">' +
     mc('rand', '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.500" cy="8.500" r="1"/><circle cx="15.500" cy="8.500" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="8.500" cy="15.500" r="1"/><circle cx="15.500" cy="15.500" r="1"/>', 'Random Position', 'From your own games. 20 seconds a move. What you fail comes back', true) +
     mc('tplan', '<path d="M9 5h11M9 12h11M9 19h11"/><path d="M3.500 5l1.200 1.200L6.800 4M3.500 12l1.200 1.200L6.800 11M3.500 19l1.200 1.200L6.800 18"/>', 'Training Plan', 'One week, made from your last 100 games').replace('mcard', 'mcard wide') +
@@ -1494,6 +1498,7 @@ function renderHome() {
   $('coach').onclick = () => startPlay(STARTFEN, 'w', 'home', null, 'coach');
   $('bot').onclick = () => startPlay(STARTFEN, 'w', 'home', null, 'bot');
   $('friend').onclick = () => roomHome();
+  $('duel').onclick = () => duelHome();
 }
 function startSession(ids) {
   session = { queue: ids.slice(), i: 0, total: ids.length, firstRight: 0, missed: [], seen: {}, looks: {}, t0: Date.now(), stat: { first: 0, clean: 0, hint: 0, shown: 0 } };
@@ -3799,7 +3804,7 @@ function botPage(P, fresh) {
 }
 
 /* ================= games joined with a code: a friend against a friend, or a friend against a bot, with spectators ================= */
-const SB = { url: 'https://gacudgzxdwbmkdoamqca.supabase.co', key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdhY3VkZ3p4ZHdibWtkb2FtcWNhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3MTMzODUsImV4cCI6MjExMzI4OTM4NX0.2xHUaGB0hjd5FX83h0CkHuhtpJsi4Z100PU5wHoOS14' };
+const SB = { url: 'https://whsjwfmxmcurkzhiwtxu.supabase.co', key: 'sb_publishable_Gk5BkvXyZFZD1SM8PRV3cg_2rKzziET' };      // the key is a public one: the tables are closed, only the chess_room_* functions can be called
 async function rpc(fn, args) { let r; try { r = await fetch(SB.url + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: SB.key, Authorization: 'Bearer ' + SB.key, 'Content-Type': 'application/json' }, body: JSON.stringify(args) }); } catch (e) { throw new Error('net'); } if (!r.ok) throw new Error('net ' + r.status); return r.json(); }
 const rcode = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (const x of crypto.getRandomValues(new Uint8Array(6))) s += A[x % 32]; return s; };
 const rtok = () => [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -3831,11 +3836,12 @@ async function roomCreate(kind, meta, sitAs, stay) {
   if (sitAs) { const tok = rtok(); try { if (await rpc('chess_room_sit', { p_code: code, p_side: sitAs, p_tok: tok, p_name: nickGet() || 'Player' })) seatSet(code, { tok, side: sitAs }); } catch (e) {} }
   if (stay) return code; roomOpen(code, true); return null;
 }
-function roomLeave() { if (typeof matchLeave === 'function') matchLeave(); if (!RM) return; clearInterval(RM.poll); clearInterval(RM.tick); for (const id of ['rtop', 'rbot']) { const d = $(id); if (d) d.remove(); } Engine.cancelTag && Engine.cancelTag('room'); $('evalbar').style.visibility = ''; RM = null; }
+function roomLeave() { duStop(); if (typeof matchLeave === 'function') matchLeave(); if (!RM) return; clearInterval(RM.poll); clearInterval(RM.tick); for (const id of ['rtop', 'rbot']) { const d = $(id); if (d) d.remove(); } Engine.cancelTag && Engine.cancelTag('room'); $('evalbar').style.visibility = ''; RM = null; }
 async function roomOpen(code, fresh, mode) {
   roomLeave(); $('turnline').textContent = ''; view = 'room'; const my = ++token; Engine.cancelAll(); showBoard(true); $('evalbar').style.display = ''; setBar(null); scrollTo(0, 0); panel.innerHTML = '<div class="mut">Opening game ' + esc(code) + '…</div>';
-  let d; try { d = await rpc('chess_room_get', { p_code: code }); } catch (e) { if (my === token) roomHome('I couldn’t reach the game server. Check your internet and try again.'); return; }
-  if (my !== token) return; if (!d) return roomHome('There is no game with the code ' + code + '. Check it with your friend.');
+  let d; try { d = await rpc('chess_room_get', { p_code: code }); } catch (e) { const home = mode === 'join' ? duelHome : roomHome; if (my === token) home('I couldn’t reach the game server. Check your internet and try again.'); return; }
+  if (my !== token) return; if (!d) return (mode === 'join' ? duelHome : roomHome)('There is no game with the code ' + code + '. Check it with your friend.');
+  if (d.meta && d.meta.bm) return duOpen(code, d, mode, my);          // a Best Move Battle
   const seat = mode === 'watch' ? null : seatGet(code);          // a watch link always watches, even on a device that once played in this game
   RM = { my, code, kind: d.kind, meta: d.meta || {}, start: d.start_fen, ucis: [], sans: [], fens: [d.start_fen], ev: [], cls: [], role: seat ? seat.side : null, tok: seat ? seat.tok : null, names: {}, taken: {}, wms: d.wms, bms: d.bms, movedAt: null, off: null, result: null, fresh: !!fresh, host: hostGet(code), mode: mode || null, shown: {}, html: '' };
   roomApply(d); RM.poll = setInterval(roomPoll, 1200); RM.tick = setInterval(roomTick, 250); roomRender(); roomBot();
@@ -3938,6 +3944,124 @@ function roomRender() {
 function roomChallenge(P, human, iPlay, tc, stay) {                 // a code for a game against this bot: either a friend plays and I watch, or I play and a friend watches
   if (human !== 'w' && human !== 'b') human = Math.random() < .5 ? 'w' : 'b';
   tc = tc || P.tc || 600; const bot = JSON.parse(JSON.stringify(P)); bot.tcPlay = tc; return roomCreate('bot', { tc, bot, human, by: nickGet() }, iPlay ? human : null, stay);
+}
+// A free game server goes to sleep after a week without a visitor: once a day opening the site says hello, so that it is awake when a friend comes
+addEventListener('load', () => setTimeout(() => { try { const d = new Date().toDateString(); if (localStorage.getItem('mistakeDrills.hello') === d) return; rpc('chess_room_get', { p_code: 'HELLQ2' }).then(() => localStorage.setItem('mistakeDrills.hello', d)).catch(() => {}); } catch (e) {} }, 6000));
+/* ================= Best Move Battle: two players, one code, 15 positions. Both look for the best move in the same position; the better the move, the more points =================
+   It uses the same rooms as a friend game. The one who made the code sits as White, the friend as Black, and the room's list of moves holds two entries a round: first White's choice, then Black's.
+   Every legal move of every position was judged beforehand (duel-1.json), so both devices always give the same points. */
+const DU_N = 15, DU_NONE = 'a1h2', DU_NEXT = 10;            // DU_NONE: no move in time (never a legal move)
+let DU = null, DUF = { s: 60 }, DUP = null;
+const duData = () => DUP || (DUP = fetch('duel-1.json').then(r => { if (!r.ok) throw new Error('net'); return r.json(); }).catch(e => { DUP = null; throw e; }));
+const duPts = loss => loss <= .3 ? 10 : loss <= 2 ? 9 : loss <= 4 ? 8 : loss <= 6 ? 7 : loss <= 9 ? 6 : loss <= 13 ? 5 : loss <= 18 ? 4 : loss <= 25 ? 3 : loss <= 35 ? 2 : 1;
+const DU_CLS = [null, 'blunder', 'blunder', 'mistake', 'mistake', 'inaccuracy', 'inaccuracy', 'good', 'good', 'excellent', 'best'];
+function duLook(P, uci) { const ms = Object.entries(P.m).sort((a, b) => b[1] - a[1]), best = P.best, cp = P.m[uci]; return cp === undefined ? { uci: null, san: 'No move', cp: -1e9, pts: 0, cls: null } : { uci, san: sanAt(P.fen, uci), cp, pts: uci === best ? 10 : duPts(winp(ms[0][1]) - winp(cp)), cls: DU_CLS[uci === best ? 10 : duPts(winp(ms[0][1]) - winp(cp))] }; }
+const duLast = c => { try { if (c === undefined) return localStorage.getItem('mistakeDrills.duelLast') || ''; c ? localStorage.setItem('mistakeDrills.duelLast', c) : localStorage.removeItem('mistakeDrills.duelLast'); } catch (e) {} return ''; };
+function duStop() { if (!DU) return; clearInterval(DU.poll); clearInterval(DU.tick); DU = null; $('evalbar').style.visibility = ''; G.arrows = []; }
+function duelHome(msg) {
+  roomLeave(); duStop(); view = 'duelhome'; token++; Engine.cancelAll(); G.interactive = false; showBoard(false); scrollTo(0, 0); duData().catch(() => {});
+  const last = duLast();
+  panel.innerHTML = '<div class="row"><button class="btn" id="rback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>Best Move Battle</b></div>' +
+    '<div class="mut">You and a friend get the same position. Find the best move! The better your move, the more points: 1 to 10 each round. After ' + DU_N + ' rounds the most points win.</div>' +
+    (last && seatGet(last) ? '<button class="btn go big" id="dcont">Back to your battle ' + esc(last) + '</button>' : '') +
+    '<input class="fen" id="rnick" placeholder="Your name" aria-label="Your name" maxlength="24" value="' + esc(nickGet()) + '">' +
+    '<div class="card" style="display:grid;gap:10px"><b>Start a battle</b><div class="mut">Seconds for each move</div><div class="chips" id="dsec">' + [15, 30, 60].map(s => '<button data-v="' + s + '" class="' + (DUF.s === s ? 'on' : '') + '">' + s + '</button>').join('') + '</div><button class="btn go" id="rnew">Create battle and get the link</button></div>' +
+    '<div class="card" style="display:grid;gap:10px"><b>Have a code?</b><div class="row"><input class="fen grow" id="rcodein" placeholder="6-letter code" aria-label="Code" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" style="text-transform:uppercase;letter-spacing:3px;font-weight:800;min-width:0"><button class="btn go" id="rjoin">Join</button></div></div>' +
+    '<div class="mut" id="rmsg" role="status"' + (msg ? '' : ' hidden') + '>' + esc(msg || '') + '</div>';
+  const say = t => { const m = $('rmsg'); if (m) { m.hidden = !t; m.textContent = t || ''; } };
+  $('rback').onclick = () => go('drill'); $('rnick').oninput = () => { try { localStorage.setItem('mistakeDrills.nick', $('rnick').value.trim().slice(0, 24)); } catch (e) {} };
+  $('dsec').onclick = e => { const b = e.target.closest('button'); if (b) { DUF.s = +b.dataset.v; $('dsec').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); } };
+  if ($('dcont')) $('dcont').onclick = () => roomOpen(last);
+  $('rnew').onclick = async () => { const b = $('rnew'); b.disabled = true; say('Creating your battle…'); const e = await duCreate(rcode(), DUF.s); if (e && view === 'duelhome') { b.disabled = false; say(e === 'taken' ? 'I couldn’t create a battle just now. Try again.' : e); } };
+  const join = () => { const c = $('rcodein').value.trim().toUpperCase(); if (!/^[A-HJ-NP-Z2-9]{6}$/.test(c)) return say('A code is 6 letters and digits, like K7QM2X.'); roomOpen(c, false, 'join'); };
+  $('rjoin').onclick = join; $('rcodein').onkeydown = e => { if (e.key === 'Enter') join(); };
+}
+async function duCreate(code, s) {                           // null: done, and the battle is open. 'taken': somebody has this code already
+  let D; try { D = await duData(); } catch (e) { return 'I couldn’t load the positions. Check your internet and try again.'; }
+  let seen = []; try { seen = JSON.parse(localStorage.getItem('mistakeDrills.duelSeen')) || []; } catch (e) {}
+  const mix = l => { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; }, all = D.map((_, i) => i), was = new Set(seen), p = mix(all.filter(i => !was.has(i))).concat(seen.filter(i => D[i])).slice(0, DU_N);      // new ones first, then those seen longest ago
+  try { if (!await rpc('chess_room_create', { p_code: code, p_kind: 'pvp', p_meta: { tc: 1800, bm: 1, s, p: mix(p), next: rcode() }, p_ms: 1800000 })) return 'taken'; } catch (e) { return 'I couldn’t reach the game server. Check your internet and try again.'; }
+  return await duSit(code, 'w') ? (roomOpen(code, true), null) : 'I couldn’t create a battle just now. Try again.';
+}
+async function duSit(code, side) { const tok = rtok(); let ok = false; try { ok = await rpc('chess_room_sit', { p_code: code, p_side: side, p_tok: tok, p_name: nickGet() || (side === 'w' ? 'Player 1' : 'Player 2') }); } catch (e) {} if (ok) seatSet(code, { tok, side, bm: 1, seen: 0, mv: {}, t0: {} }); return ok; }
+async function duOpen(code, d, mode, my) {                   // called by roomOpen when the code belongs to a battle
+  let P; try { P = await duData(); } catch (e) { if (my === token) duelHome('I couldn’t load the positions. Check your internet and try again.'); return; } if (my !== token) return;
+  if (!d.meta.p.every(i => P[i])) return duelHome('This battle needs the newest version of the site. Close the site, open it again and enter the code once more.');
+  let seat = seatGet(code);
+  if (!seat && !d.black_taken && !d.result) {
+    if (mode !== 'join') { view = 'duelhome'; showBoard(false); panel.innerHTML = '<div class="row"><button class="btn" id="rback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b>Best Move Battle</b></div><div class="card" style="display:grid;gap:10px"><b>' + esc(d.white_name || 'A friend') + ' challenges you!</b><div class="mut">' + DU_N + ' positions, ' + d.meta.s + ' seconds each. The better your move, the more points.</div><input class="fen" id="rnick" placeholder="Your name" aria-label="Your name" maxlength="24" value="' + esc(nickGet()) + '"><button class="btn go big" id="dsit">Join the battle</button></div>';
+      $('rback').onclick = () => duelHome(); $('rnick').oninput = () => { try { localStorage.setItem('mistakeDrills.nick', $('rnick').value.trim().slice(0, 24)); } catch (e) {} }; $('dsit').onclick = () => roomOpen(code, false, 'join'); return; }
+    await duSit(code, 'b'); if (my !== token) return; seat = seatGet(code);
+    try { d = await rpc('chess_room_get', { p_code: code }) || d; } catch (e) {} if (my !== token) return;
+  }
+  if (!seat) return duelHome('Two players are already in the battle ' + code + '.');
+  seat.mv = seat.mv || {}; seat.t0 = seat.t0 || {}; seat.seen = seat.seen || 0; duLast(code);
+  view = 'duel'; showBoard(true); DU = { my, code, meta: d.meta, pos: d.meta.p.map(i => ({ ...P[i], id: i })), seat, role: seat.side, mv: [], html: '', key: '', pick: null, peek: null };
+  duApply(d); const D = DU; D.tick = setInterval(duTick, 200); D.poll = setInterval(duPoll, 1100); duRender(); duSend();
+}
+const duSave = () => seatSet(DU.code, DU.seat), duDone = () => Math.min(DU_N, Math.floor(DU.mv.length / 2)), duAlive = D => DU === D && view === 'duel' && token === D.my;
+function duApply(d) { const D = DU, mv = d.moves ? d.moves.split(' ') : []; if (mv.length >= D.mv.length) D.mv = mv; D.names = { w: d.white_name || 'Player 1', b: d.black_name || 'Player 2' }; D.both = d.white_taken && d.black_taken; D.over = d.result || null; if (D.both && !D.was) { D.was = 1; if (!D.mv.length && D.role === 'w') sfx('line'); } }
+async function duPoll() {
+  const D = DU; if (!D) return; if (!duAlive(D)) return duStop(); if (D.busy || D.rest-- > 0) return; D.busy = true; let d = null; try { d = await rpc('chess_room_get', { p_code: D.code }); D.off = false; } catch (e) { D.off = true; } D.busy = false; if (!duAlive(D)) return;
+  if (d) duApply(d); duRender(); await duSend();
+  if (DU === D && D.seat.seen >= DU_N) { D.rest = 3; if (!D.again && !D.want) { try { const x = await rpc('chess_room_get', { p_code: D.meta.next }); if (x && !x.black_taken && duAlive(D)) { D.want = true; sfx('line'); duRender(); } } catch (e) {} } }            // the battle is over: only now and then a look whether the friend wants a rematch
+}
+async function duSend() {                                    // hands in the locked move as soon as it is this player's turn in the list
+  const D = DU; if (!D || D.busy || D.over || !D.both) return; const n = D.mv.length, k = n >> 1; if (n >= 2 * DU_N || (n % 2 ? 'b' : 'w') !== D.role || !D.seat.mv[k]) return;
+  D.busy = true; let ok = false; try { ok = await rpc('chess_room_move', { p_code: D.code, p_tok: D.seat.tok, p_n: n, p_uci: D.seat.mv[k], p_wms: 1800000, p_bms: 1800000, p_result: null }); D.off = false; } catch (e) { D.off = true; } D.busy = false;
+  if (DU === D && ok) { if (D.mv.length === n) D.mv = D.mv.concat(D.seat.mv[k]); duRender(); }
+}
+function duLock(k, uci) { const D = DU; if (D.seat.mv[k]) return; D.seat.mv[k] = uci; D.pick = null; duSave(); G.interactive = false; sfx(uci === DU_NONE ? 'bad' : 'move'); duRender(); duSend(); }
+function duNext(k) { const D = DU; if (D.seat.seen !== k) return; D.seat.seen = k + 1; D.peek = null; duSave(); duRender(); }
+function duTick() {
+  const D = DU; if (!D) return; if (!duAlive(D)) return duStop(); const el = $('dclk'); if (!el) return; const k = +el.dataset.k;
+  if (el.dataset.t === 'next') { const s = Math.ceil((D.nextAt - Date.now()) / 1000); if (s <= 0) return duNext(k); const t = (k === DU_N - 1 ? 'See the result' : 'Next round') + ' (' + s + ')'; if (el.textContent !== t) el.textContent = t; return; }
+  const ms = D.seat.t0[k] + D.meta.s * 1000 - Date.now(); if (ms <= 0) return duLock(k, D.pick || DU_NONE); const s = Math.min(D.meta.s, Math.ceil(ms / 1000)) + ''; if (el.textContent !== s) { el.textContent = s; el.classList.toggle('low', s <= 5); if (s <= 3) sfx('tick'); }
+}
+// One finished round: both moves, who was better, the points
+function duRound(k) { const D = DU, P = D.pos[k], w = duLook(P, D.mv[2 * k]), b = duLook(P, D.mv[2 * k + 1]), me = D.role === 'w' ? w : b, foe = D.role === 'w' ? b : w; return { P, me, foe, same: me.uci === foe.uci, win: Math.sign(me.cp - foe.cp) }; }
+function duRender() {
+  const D = DU; if (!D || !duAlive(D)) return; const mine = D.role, other = mine === 'w' ? 'b' : 'w', foeN = esc(D.names[other]), done = duDone(), k = D.seat.seen, sum = { me: 0, foe: 0, w: 0, l: 0 }; for (let i = 0; i < Math.min(done, k + 1); i++) { const r = duRound(i); sum.me += r.me.pts; sum.foe += r.foe.pts; if (r.win > 0) sum.w++; if (r.win < 0) sum.l++; }
+  const left = D.over && done < DU_N, stage = k >= DU_N ? 'end' : k < done ? 'show' : left ? 'left' : !D.both ? 'lobby' : D.seat.mv[k] || D.mv.length > 2 * k + (mine === 'w' ? 0 : 1) ? 'wait' : 'play';
+  const now = who => { if (stage !== 'show') return ''; const x = duRound(k)[who]; return '<small>' + esc(x.san) + ' <em>+' + x.pts + '</em></small>'; };          // right after a round: the move and its points next to the sum
+  const head = '<div class="row"><button class="btn" id="rback" aria-label="Back" style="min-width:52px;font-size:20px">←</button><b class="grow">' + (stage === 'lobby' ? 'Best Move Battle' : stage === 'end' || stage === 'left' ? 'Result' : 'Round ' + (k + 1) + ' of ' + DU_N) + '</b>' + (stage === 'play' ? '<span class="dclk" id="dclk" data-k="' + k + '" role="timer"></span>' : '') + '</div>' +
+    (stage === 'lobby' ? '' : '<div class="dscore"><div class="' + (sum.me > sum.foe ? 'up' : '') + '"><span>You' + now('me') + '</span><b>' + sum.me + '</b></div><div class="' + (sum.foe > sum.me ? 'up' : '') + '"><span>' + foeN + now('foe') + '</span><b>' + sum.foe + '</b></div></div>') + (D.off ? '<div class="mut">Connection lost. Trying again…</div>' : '');
+  const line = (who, r) => '<div class="dline"><span class="grow"><small>' + who + '</small><b>' + esc(r.san) + '</b></span>' + (r.cls ? cbadge(r.cls) : '') + '<em>+' + r.pts + '</em></div>';
+  const board = (P, o = {}) => { const turn = P.fen.split(' ')[1]; setPos(P.fen, { flip: turn === 'b', last: [P.last.slice(0, 2), P.last.slice(2, 4)], ...o }); return turn; };
+  const show = (r, key) => { if (D.key === key) return; D.key = key; const P = r.P, a = [[P.best, 'g']]; if (r.foe.uci && r.foe.uci !== P.best) a.push([r.foe.uci, 'r']); if (r.me.uci && r.me.uci !== P.best && !r.same) a.push([r.me.uci, 'b']); else if (r.same && r.me.uci && r.me.uci !== P.best) a[1] = [r.me.uci, 'b']; const t = board(P, { arrows: a }); G.interactive = false; $('evalbar').style.visibility = ''; setBar({ score: P.m[P.best], mate: null, depth: 0, pv: [] }, t); $('turnline').textContent = ''; };
+  const legend = r => '<div class="mut dleg"><i style="background:#ffaa00"></i>Best <i style="background:#3d8fd6"></i>You <i style="background:#e0463c"></i>' + foeN + '</div>';
+  let html = head;
+  if (stage === 'lobby') {
+    const link = roomLink(D.code); html += '<div class="card" style="display:grid;gap:12px;text-align:center"><div>Send your friend this link:</div><input class="fen" id="dlink" readonly aria-label="Link to this battle" value="' + esc(link) + '"><button class="btn go big" id="dshare">Share the link</button><div class="mut">Or tell them the code:</div><div class="dcode">' + D.code + '</div><button class="btn" id="dcopy">Copy the code</button></div><div class="verdict info"><span class="ic"><span class="spin"></span></span><span>Waiting for your friend…</span></div><div class="mut">Keep this screen open. The battle starts when they join: ' + DU_N + ' positions, ' + D.meta.s + ' seconds each.</div>';
+    if (D.key !== 'lobby') { D.key = 'lobby'; showBoard(false); }
+    if (html !== D.html) { D.html = html; panel.innerHTML = html; $('dlink').onclick = e => e.target.select(); $('dcopy').onclick = async () => { let ok = false; try { await navigator.clipboard.writeText(D.code); ok = true; } catch (e) {} toast(ok ? 'Code copied' : D.code, ok ? 'Your friend enters it under Best Move Battle.' : 'Tell your friend this code.', true); };
+      $('dshare').onclick = async () => { const data = { title: 'Best Move Battle', text: 'Play me in a Best Move Battle! Code: ' + D.code, url: link }; if (navigator.share) { try { await navigator.share(data); return; } catch (e) { if (e && e.name === 'AbortError') return; } } let ok = false; try { await navigator.clipboard.writeText(link); ok = true; } catch (e) {} toast(ok ? 'Link copied' : 'Send this code', ok ? 'Paste it in a message to your friend.' : D.code, true); }; $('rback').onclick = () => duelHome(); }
+    return;
+  }
+  if ($('boardsec').style.display === 'none') showBoard(true);
+  if (stage === 'play') {
+    const P = D.pos[k]; if (D.key !== 'play' + k) { D.key = 'play' + k; D.pick = null; if (!D.seat.t0[k]) { D.seat.t0[k] = Date.now() + 600; duSave(); try { let s = JSON.parse(localStorage.getItem('mistakeDrills.duelSeen')) || []; s = s.filter(x => x !== P.id).concat(P.id); localStorage.setItem('mistakeDrills.duelSeen', JSON.stringify(s)); } catch (e) {} } scrollTo(0, 0); $('scroll').scrollTop = 0; board(P); setBar(null); $('evalbar').style.visibility = 'hidden'; }
+    const turn = P.fen.split(' ')[1]; $('turnline').textContent = (turn === 'w' ? 'White' : 'Black') + ' to move'; G.interactive = true;
+    G.onMove = u => { if (!duAlive(D) || D.seat.mv[k]) return; D.pick = u; G.arrows = [[u, 'g']]; G.interactive = true; draw(); sfx('move'); duRender(); };
+    html += '<div class="verdict info"><span class="ic">?</span><span>' + (D.pick ? 'Your move: <span class="mv">' + esc(sanAt(P.fen, D.pick)) + '</span>' : 'Find the best move for ' + (turn === 'w' ? 'White' : 'Black') + '.') + '</span></div><button class="btn go big" id="dlock"' + (D.pick ? '' : ' disabled') + '>Lock it in</button><div class="mut">' + (D.pick ? 'You can still change your mind: just play another move.' : 'Play a move on the board, then lock it in.') + '</div>';
+  } else if (stage === 'wait') {
+    const P = D.pos[k], u = D.seat.mv[k] || D.mv[2 * k + (mine === 'w' ? 0 : 1)]; if (D.key !== 'wait' + k) { D.key = 'wait' + k; board(P, { arrows: u !== DU_NONE ? [[u, 'g']] : [] }); setBar(null); $('evalbar').style.visibility = 'hidden'; $('turnline').textContent = ''; G.interactive = false; }
+    html += '<div class="verdict info"><span class="ic"><span class="spin"></span></span><span>' + (u === DU_NONE ? 'Time’s up! ' : '<span class="mv">' + esc(sanAt(P.fen, u)) + '</span> is locked in. ') + 'Waiting for ' + foeN + '…</span></div><button class="btn ghost" id="dquit">End this battle</button>';
+  } else if (stage === 'show') {
+    const r = duRound(k); if (D.key !== 'show' + k) { D.nextAt = Date.now() + DU_NEXT * 1000; sfx(r.win > 0 ? 'master' : r.win < 0 ? 'bad' : 'line'); scrollTo(0, 0); $('scroll').scrollTop = 0; } show(r, 'show' + k);
+    html += '<div class="verdict ' + (r.win > 0 ? 'ok' : r.win < 0 ? 'bad' : 'info') + '"><span class="ic">' + (r.win > 0 ? '✓' : r.win < 0 ? '✕' : '=') + '</span><span>' + (r.same ? (r.me.uci ? 'Same move. It’s a tie!' : 'No moves. It’s a tie!') : !r.win ? 'Equally good moves. It’s a tie!' : (r.win > 0 ? 'You win the round' : foeN + ' wins the round') + (r.me.pts === r.foe.pts ? ', by a hair!' : '!')) + '</span></div>' +
+      '<button class="btn go big" id="dclk" data-k="' + k + '" data-t="next">' + (k === DU_N - 1 ? 'See the result' : 'Next round') + '</button><div class="card dres">' + line('You', r.me) + line(foeN, r.foe) + (r.me.uci === r.P.best || r.foe.uci === r.P.best ? '' : '<div class="dline"><span class="grow"><small>Best move</small><b>' + esc(sanAt(r.P.fen, r.P.best)) + '</b></span>' + cbadge('best') + '</div>') + '</div>' + legend(r);
+  } else {                                                   // the end, or the friend has left
+    const n = Math.min(done, DU_N), at = D.peek === null ? n - 1 : D.peek, d = sum.me - sum.foe, t = left ? 'The battle was ended early.' : d > 0 ? 'You win the battle!' : d < 0 ? foeN + ' wins the battle!' : 'It’s a draw!'; if (D.key !== 'fin') { D.key = 'fin'; D.at = null; if (!left) sfx('end'); duLast(''); scrollTo(0, 0); $('scroll').scrollTop = 0; }
+    html += '<div class="verdict ' + (left ? 'info' : d > 0 ? 'ok' : d < 0 ? 'bad' : 'info') + '"><span class="ic">' + (left || !d ? '=' : d > 0 ? '✓' : '✕') + '</span><span>' + t + '</span></div><div class="mut">Rounds won: you ' + sum.w + ', ' + foeN + ' ' + sum.l + (n - sum.w - sum.l ? ', tied ' + (n - sum.w - sum.l) : '') + '.</div>' +
+      (left ? '<button class="btn go big" id="dnew">New battle</button>' : '<button class="btn go big" id="dagain"' + (D.again ? ' disabled' : '') + '>' + (D.again ? 'Starting the rematch…' : D.want ? foeN + ' wants a rematch! Play' : 'Rematch') + '</button>') + (n ? '<div class="mut">Tap a round to see the moves.</div><div class="colist">' + Array.from({ length: n }, (_, i) => { const r = duRound(i); return '<button class="dr' + (i === at ? ' now' : '') + '" data-r="' + i + '"><i>' + (i + 1) + '</i><span class="grow">' + esc(r.me.san) + ' <small>vs</small> ' + esc(r.foe.san) + '<br><small>Best: ' + esc(sanAt(r.P.fen, r.P.best)) + '</small></span><b class="' + (r.win > 0 ? 'w' : r.win < 0 ? 'l' : '') + '">' + r.me.pts + ' : ' + r.foe.pts + '</b></button>'; }).join('') + '</div>' + legend() : '');
+    if (n && D.at !== at) { D.at = at; D.key = ''; show(duRound(at), 'fin'); D.key = 'fin'; }
+  }
+  if (html === D.html) return; D.html = html; panel.innerHTML = html; duTick(); if (DU !== D) return;
+  $('rback').onclick = () => duelHome(); if ($('dlock')) $('dlock').onclick = () => { if (D.pick) duLock(k, D.pick); }; if ($('dclk') && stage === 'show') $('dclk').onclick = () => duNext(k); if ($('dnew')) $('dnew').onclick = () => duelHome();
+  if ($('dquit')) $('dquit').onclick = async e => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to end the battle'; return; } try { await rpc('chess_room_end', { p_code: D.code, p_tok: D.seat.tok, p_result: (mine === 'w' ? '0-1' : '1-0') + ' resigned' }); } catch (x) {} duPoll(); };
+  if ($('dagain')) $('dagain').onclick = async () => { D.again = true; duRender(); const c = D.meta.next, e = await duCreate(c, D.meta.s); if (e === 'taken') { duAlive(D) && roomOpen(c, false, 'join'); } else if (e && duAlive(D)) { D.again = false; duRender(); toast('No rematch yet', e, false); } };      // whoever taps first makes the new battle, the other one joins it
+  panel.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { D.peek = +b.dataset.r; duRender(); scrollTo(0, 0); $('scroll').scrollTop = 0; });
 }
 function roomHash() { const m = /^#room=([A-HJ-NP-Z2-9]{6})(?:&(play|watch))?$/i.exec(location.hash); if (m) roomOpen(m[1].toUpperCase(), false, m[2] ? m[2].toLowerCase() : null); }
 addEventListener('load', () => setTimeout(roomHash, 350)); addEventListener('hashchange', roomHash);
